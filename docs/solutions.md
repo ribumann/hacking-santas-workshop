@@ -86,3 +86,39 @@ Compare `/api/events?run_id=baseline-1` with `/api/events?run_id=repaired-1` aft
 Restart the app after editing or applying a rescue so it loads the new code; the database persists across restarts.
 
 If a rescue reports a conflict, **stop**: it has not written the file. Compare your current code with the replacement in `tools/rescue.py`, then merge the relevant checks yourself. Run `uv run pytest -q`; baseline tests intentionally describe the vulnerable starter, so after editing use the manual behavior checks above rather than expecting those baseline assertions to stay green.
+
+## Optional cloud checkpoints (spoilers)
+
+Try the progressive hints in [Module 4](azure-grinch-hq.md) and
+[Module 5](azure-soc.md) first. These extensions do not require new repairs.
+
+<details><summary>Spoiler: Module 0</summary>
+You should have a selected user/tenant/subscription, unique dedicated groups,
+reviewed what-if and matching ownership markers, plus the chosen extension's
+outputs. A policy/RBAC denial is a real access boundary, not a puzzle to bypass.
+No app is hosted publicly. Owner-provided resources require explicit
+operational authorization; their owner cleans them up.
+</details>
+
+<details><summary>Spoiler: Module 4 interpretation</summary>
+Rejecting the first preview must create no events for its UUID. Approving a
+fresh preview executes exactly one allowed scenario/fixture, never arbitrary
+cloud instructions. On the repaired app, Holly's gift-1 action may succeed;
+gift-2 web operations are denied, and the fixed Grinch letter on gift-2 is
+rejected by the executor. A 200 assistant HTTP response is not proof of tool
+success. Verify the execution result and corresponding local event(s). Both
+the planner and letter selector are deterministic scripts, not model results.
+</details>
+
+<details><summary>Spoiler: Module 5 interpretation</summary>
+The original full baseline replay normally has five events: two successful web
+actions, the Grinch proposal plus successful assistant write, and the invalid
+tool's proposal without a rejection outcome. The fully repaired replay normally
+has six: two denied web actions, two proposals, two rejected executor actions.
+Use original run IDs and exact upload batch IDs. The uploader cannot restore
+the missing baseline event, and KQL does not convert telemetry into a Defender
+alert. Extra manual requests under a run ID change its counts.
+If ingestion times out, preserve the printed UUID and use query-only, not
+another upload. If baseline was never captured, mark it missing, do not
+revert fixes or manufacture comparison rows.
+</details>

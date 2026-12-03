@@ -97,28 +97,44 @@ def request(url, access_token, payload):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ("subscription", "tenant", "principal", "resource-group", "dcr", "workspace-id", "db", "run-id"):
+    for arg in ("subscription", "tenant", "principal", "resource-group", "dcr", "workspace-id"):
+        parser.add_argument("--" + arg)
+    for arg in ("db", "run-id"):
         parser.add_argument("--" + arg, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="print the exact projected rows locally; no Azure access")
+    mode.add_argument("--query-batch", help="poll an existing batch UUID without uploading again")
     parser.add_argument("--timeout", type=int, default=600, choices=range(30, 601), metavar="30..600")
     args = parser.parse_args()
-    batch_id = str(uuid.uuid4())
+    batch_id = canonical_uuid(args.query_batch) if args.query_batch else str(uuid.uuid4())
     events = load_events(args.db, args.run_id, batch_id)
+    if args.preview:
+        print(json.dumps(events, indent=2))
+        print(f"Preview only: {len(events)} event(s); nothing uploaded. Upload generates a new batch UUID.")
+        return
+    for arg in ("subscription", "tenant", "principal", "resource_group", "dcr", "workspace_id"):
+        if not getattr(args, arg):
+            parser.error("--" + arg.replace("_", "-") + " is required for cloud operations")
     sub, tenant, principal = preflight(args.subscription, args.tenant, args.principal)
     workspace = canonical_uuid(args.workspace_id)
     if not re.fullmatch(r"[A-Za-z0-9._()\-]{1,90}", args.resource_group) or not re.fullmatch(r"[A-Za-z0-9._\-]{1,64}", args.dcr):
         raise ValueError("Invalid resource group or DCR name")
-    uri = (f"https://management.azure.com/subscriptions/{sub}/resourceGroups/{args.resource_group}"
-           f"/providers/Microsoft.Insights/dataCollectionRules/{args.dcr}?api-version=2024-03-11")
-    dcr = az("rest", "--method", "get", "--uri", uri, "--subscription", sub)["properties"]
-    endpoint = dcr["endpoints"]["logsIngestion"]
-    if not re.fullmatch(r"https://[a-z0-9.-]+\.ingest\.monitor\.azure\.com", endpoint):
-        raise ValueError("Unexpected DCR ingestion endpoint")
-    immutable = dcr["immutableId"]
-    if not re.fullmatch(r"dcr-[a-f0-9]{32}", immutable):
-        raise ValueError("Unexpected DCR immutable ID")
-    request(f"{endpoint}/dataCollectionRules/{immutable}/streams/Custom-SantaWorkshop?api-version=2023-01-01",
-            token("https://monitor.azure.com/", sub, tenant, principal), events)
-    print(f"Uploaded {len(events)} workshop event(s); batch {batch_id}", flush=True)
+    print(f"Batch {batch_id}; expected {len(events)} event(s). Save this ID before any network write.", flush=True)
+    if not args.query_batch:
+        uri = (f"https://management.azure.com/subscriptions/{sub}/resourceGroups/{args.resource_group}"
+               f"/providers/Microsoft.Insights/dataCollectionRules/{args.dcr}?api-version=2024-03-11")
+        dcr = az("rest", "--method", "get", "--uri", uri, "--subscription", sub)["properties"]
+        endpoint = dcr["endpoints"]["logsIngestion"]
+        if not re.fullmatch(r"https://[a-z0-9.-]+\.ingest\.monitor\.azure\.com", endpoint):
+            raise ValueError("Unexpected DCR ingestion endpoint")
+        immutable = dcr["immutableId"]
+        if not re.fullmatch(r"dcr-[a-f0-9]{32}", immutable):
+            raise ValueError("Unexpected DCR immutable ID")
+        request(f"{endpoint}/dataCollectionRules/{immutable}/streams/Custom-SantaWorkshop?api-version=2023-01-01",
+                token("https://monitor.azure.com/", sub, tenant, principal), events)
+        print(f"Uploaded {len(events)} workshop event(s); batch {batch_id}", flush=True)
+    else:
+        print("Query only; nothing uploaded.", flush=True)
     query = f'SantaWorkshop_CL | where BatchId == "{batch_id}" | summarize Events=count()'
     deadline = time.monotonic() + args.timeout
     while time.monotonic() < deadline:
@@ -126,11 +142,14 @@ def main():
             f"https://api.loganalytics.azure.com/v1/workspaces/{workspace}/query",
             token("https://api.loganalytics.io", sub, tenant, principal), {"query": query}))
         rows = result["tables"][0]["rows"]
-        if rows and rows[0][0] >= len(events):
+        if rows and rows[0][0] > len(events):
+            raise ValueError("Batch has more rows than expected; investigate duplicate ingestion")
+        if rows and rows[0][0] == len(events):
             print("KQL confirmed", rows[0][0], "event(s)")
             return
         time.sleep(min(5, max(0, deadline - time.monotonic())))
-    raise TimeoutError("Event not visible before deadline; check ingestion, query permissions and workspace target")
+    raise TimeoutError(f"Batch {batch_id} not confirmed; use --query-batch {batch_id} with the same source/run, "
+                       "not another upload. Check ingestion, query permissions and workspace target")
 
 
 if __name__ == "__main__":

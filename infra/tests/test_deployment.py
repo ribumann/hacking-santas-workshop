@@ -181,11 +181,11 @@ class TemplateTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is not installed")
 class DeploymentGuardTests(unittest.TestCase):
     def invoke(self, case="normal", action="Preview", approve=False, confirm=None, group=GROUP,
-               real_jobs=False):
+               real_jobs=False, script=SCRIPT, fake_az=FAKE_AZ):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             fake = path / "fake_az.py"
-            fake.write_text(FAKE_AZ, encoding="utf-8")
+            fake.write_text(fake_az, encoding="utf-8")
             if os.name == "nt":
                 shim = path / "az.cmd"
                 shim.write_text(f'@echo off\r\n"{sys.executable}" "{fake}" %*\r\n', encoding="utf-8")
@@ -205,7 +205,7 @@ class DeploymentGuardTests(unittest.TestCase):
             if confirm is not None:
                 args += ["-ConfirmResourceGroup", confirm]
             if real_jobs:
-                cmd = [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(SCRIPT), *args]
+                cmd = [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(script), *args]
             else:
                 # Guard cases share the production logic without spawning hundreds of PowerShell jobs.
                 harness = path / "invoke.ps1"
@@ -228,7 +228,7 @@ $scriptArgs = ConvertFrom-Json -InputObject $env:FAKE_SCRIPT_ARGS -AsHashtable
                     values["Approve"] = True
                 if confirm is not None:
                     values["ConfirmResourceGroup"] = confirm
-                env.update({"FAKE_SCRIPT": str(SCRIPT), "FAKE_SCRIPT_ARGS": json.dumps(values)})
+                env.update({"FAKE_SCRIPT": str(script), "FAKE_SCRIPT_ARGS": json.dumps(values)})
                 cmd = [shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-File", str(harness)]
             result = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
             calls_path = path / "calls.jsonl"
@@ -330,6 +330,80 @@ $scriptArgs = ConvertFrom-Json -InputObject $env:FAKE_SCRIPT_ARGS -AsHashtable
                 result, calls = self.invoke(case=case, action="Deploy", approve=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assert_no_writes(calls)
+
+
+FAKE_SOC_AZ = FAKE_AZ.replace("operation-save-christmas-grinch-hq", "operation-save-christmas-soc").replace(
+    '"session": session, "namePrefix": "santahq"', '"session": session, "namePrefix": "santahq", "principal": os.environ["FAKE_PRINCIPAL"]'
+).replace(
+    'elif args[:2] == ["resource", "list"]:',
+    '''elif args[:2] == ["resource", "list"] and case == "soc-owned":
+    out([{"id": f"{base}/Microsoft.OperationalInsights/workspaces/santahq-law-{suffix}", "tags": tags},
+         {"id": f"{base}/Microsoft.Insights/dataCollectionRules/santahq-dcr-{suffix}", "tags": tags}])
+elif args[:2] == ["resource", "list"]:'''
+).replace(
+    'out({"value": roles})',
+    '''if case in ("soc-owned", "soc-other-user", "soc-broad-role", "soc-reader", "soc-reader-group"):
+        roles = [{"id": "ingest", "properties": {
+            "scope": f"{base}/Microsoft.Insights/dataCollectionRules/santahq-dcr-{suffix}",
+            "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/" +
+                ("owner" if case == "soc-broad-role" else "3913510d-42f4-4e42-8a64-420c390055eb"),
+            "principalId": owned_principal if case == "soc-other-user" else os.environ["FAKE_PRINCIPAL"]}}]
+    if case in ("soc-reader", "soc-reader-group"):
+        roles.append({"id": "reader", "properties": {
+            "scope": f"/subscriptions/{sub}/resourceGroups/{group}" if case == "soc-reader-group" else
+                f"{base}/Microsoft.OperationalInsights/workspaces/santahq-law-{suffix}",
+            "roleDefinitionId": "/providers/Microsoft.Authorization/roleDefinitions/73c42c96-874c-492b-b04d-ab87d138a893",
+            "principalId": os.environ["FAKE_PRINCIPAL"]}})
+    out({"value": roles})'''
+).replace(
+    'out({"properties": {"provisioningState": "Succeeded"}})',
+    'out({"properties": {"provisioningState": "Succeeded", "outputs": {"workspaceCustomerId": {"value": "workspace-guid"}}}})'
+)
+
+
+@unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is not installed")
+class SocDeploymentGuardTests(unittest.TestCase):
+    def invoke(self, **kwargs):
+        return DeploymentGuardTests.invoke(self, script=ROOT / "infra" / "soc" / "deploy.ps1",
+                                           fake_az=FAKE_SOC_AZ, **kwargs)
+
+    def test_denials_never_write(self):
+        for kwargs in ({"action": "Deploy"}, {"case": "identity"}, {"case": "provider"},
+                       {"case": "tags"}, {"case": "resource"}, {"case": "role"},
+                       {"case": "soc-other-user"}, {"case": "soc-broad-role"}, {"case": "soc-reader-group"},
+                       {"case": "race", "action": "Prepare", "approve": True},
+                       {"case": "bad-whatif-delete"}, {"case": "bad-whatif-outside"},
+                       {"action": "Cleanup", "approve": True, "confirm": "wrong"}):
+            with self.subTest(kwargs=kwargs):
+                result, calls = self.invoke(**kwargs)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                DeploymentGuardTests.assert_no_writes(self, calls)
+
+    def test_prepare_preview_deploy_and_cleanup(self):
+        for action, case in (("Prepare", "new"), ("Preview", "soc-owned"),
+                             ("Deploy", "soc-owned"), ("Cleanup", "soc-owned")):
+            with self.subTest(action=action):
+                result, calls = self.invoke(action=action, case=case, approve=action != "Preview",
+                                            confirm=GROUP if action == "Cleanup" else None)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(any(c[:2] == ["acr", "build"] for c in calls))
+                if action == "Preview":
+                    DeploymentGuardTests.assert_no_writes(self, calls)
+                if action == "Prepare":
+                    create = next(c for c in calls if c[:2] == ["group", "create"])
+                    self.assertIn("purpose=operation-save-christmas-soc", create)
+                    self.assertIn("principal=" + PRINCIPAL, create)
+                if action == "Deploy":
+                    create = next(c for c in calls if c[:3] == ["deployment", "group", "create"])
+                    self.assertIn("sessionTag=" + SESSION, create)
+                    self.assertIn("Workspace customer ID: workspace-guid", result.stdout)
+                if action == "Cleanup":
+                    self.assertEqual(sum(c[:2] == ["group", "delete"] for c in calls), 1)
+
+    def test_workspace_reader_does_not_block_owned_cleanup(self):
+        result, calls = self.invoke(action="Cleanup", case="soc-reader", approve=True, confirm=GROUP)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sum(c[:2] == ["group", "delete"] for c in calls), 1)
 
 
 if __name__ == "__main__":
