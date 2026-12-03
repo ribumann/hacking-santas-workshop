@@ -51,7 +51,7 @@ uv run python tools/grinchbot.py --target http://127.0.0.1:8001 --run-id baselin
 uv run python tools/check_fixes.py --target http://127.0.0.1:8001
 ```
 
-Use a new run ID for each replay. Restart the server after code edits. Reset restores the two synthetic orders, **not** code, and preserves event history. The browser checkboxes are personal reminders, not proof of success.
+The in-page controls automatically use the current app origin. Use a new run ID for each replay. Restart the server after code edits. Reset restores the two synthetic orders, **not** code, and preserves event history. The browser checkboxes are personal reminders, not proof of success.
 
 ## Optional Azure modules
 
