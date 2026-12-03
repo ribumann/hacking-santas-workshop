@@ -50,15 +50,16 @@ Capture baseline **before** editing, then use a different run ID after repairs. 
 ```mermaid
 flowchart LR
     F[Facilitator] -->|Start bounded job| C[Cloud job]
-    C -->|Deterministic catalog plan| B[(Plan blob)]
-    F -->|Authenticated fetch| V[Local preview]
-    B --> V
+    C -->|Private upload and readback| B[(Private plan blob)]
+    C -->|Verified plan envelope| L[Exact execution log]
+    F -->|Authenticated log fetch| L
+    L --> V[Local preview]
     V -->|Validate plan and freshness| H[Human review]
     H -->|Explicit approval| G[Local GrinchBot]
     G -->|One catalog action on loopback| A[Local workshop]
     A --> E[(Local events)]
 ```
 
-The cloud job proposes; it does **not** execute against the participant app. In the documented baseline, preview validates the exact plan, run, freshness and local runner, displays its hash and requires approval before executing the in-memory selection. The blob is not an immutable ledger: authorized writers can replace content and refresh its timestamp. The local user, clock, job image and scoped Azure access remain trust assumptions. No session token is sent to the job.
+The cloud job proposes; it does **not** execute against the participant app. It uploads and reads back the plan through the Blob private endpoint, then emits a bounded envelope to its execution log. Local preview fetches the specified execution and its replica through the authenticated platform log path, validates the exact plan, run, freshness and local runner, displays its hash and requires approval before executing the in-memory selection. This is not a private laptop-to-Blob connection. The blob is not an immutable ledger: authorized writers can replace content and refresh its timestamp. The local user, clock, job image and scoped Azure access remain trust assumptions. No session token is sent to the job.
 
-Private-Blob access via an authenticated execution-log relay is being developed in parallel; neither that transport nor private connectivity is asserted verified here. See the owner-maintained [Grinch HQ guide](azure-grinch-hq.md) for the current implementation, actual prerequisites, commands, failure handling and cleanup; do not infer that the diagram proves a live deployment.
+The relay was exercised in a representative tenant without a self-hosted VM; other environments still need the documented identity, permissions and platform-log connectivity. The short-lived replica may disappear, so fetch logs promptly and review in one preview invocation. Missing logs or approval fail closed. Optional direct Blob preview requires a separate private route, DNS and container-scoped reader role. See the [Grinch HQ guide](azure-grinch-hq.md) for prerequisites, commands, failure handling and cleanup.
