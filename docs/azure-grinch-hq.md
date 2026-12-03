@@ -1,10 +1,41 @@
-# Optional Grinch HQ
+# Optional Module 4: Grinch HQ
 
-Facilitator-only, public Azure cloud. A manually started Container Apps Job
+**Participant hands-on extension:** learn to separate a cloud proposal from
+local authority, inspect a bounded untrusted plan and prove both rejection
+and explicit approval. Complete [Module 0](azure-preflight.md) before the timed
+workshop if choosing this module. Full exploration is self-paced after the
+three core missions; one preflighted review may replace the final demo, not
+silently extend the core hour. Azure is not needed for modules 1-3.
+
+In public Azure cloud, a manually started Container Apps Job
 creates one deterministic proposal in a private Blob container. It has no
 ingress, no app code, Codespaces token, participant session, model credentials,
 or subscription-scoped permission. The cloud job does not execute scenarios.
 No live model is used.
+
+## What is happening, and what can you inspect?
+
+The planner hashes a fresh UUID and selects exactly one allowed scenario and
+fixture. It is a **deterministic bounded script, not a real LLM or autonomous
+attacker**. Its selection is reproducible and says nothing about whether an
+actual model would follow an injected letter. The app's letter simulator is
+also deterministic; these are two separate scripted boundaries.
+
+The registry stores the tiny planner image; the job uses a digest pinned by the
+deployment, not an arbitrary mutable tag. Its managed identity writes one
+create-only plan in private Blob, reads it back and emits the same bounded
+bytes into the exact execution's authenticated log. Your local preview fetches
+that log, validates run/schema/catalog/freshness, prints JSON and SHA-256, then
+asks for consent. Only your local runner talks to your own loopback app.
+Azure cannot reach or command your app directly. This models a useful security
+pattern: cloud output is data, never automatically executable authority.
+
+Inspect the resources, effective network settings, scoped grants, image digest,
+printed proposal/hash and corresponding local events. The full flow is in
+[architecture](architecture.md#optional-grinch-hq). Read
+`infra/hq/plan.py`, `job.py` and `preview.py` to see each validation boundary.
+Do not edit the catalogs or image during the standard exercise; doing so changes
+what you must trust and validate.
 
 The job has one replica, 180-second maximum runtime and zero retries. The
 dedicated user-assigned identity has Storage Blob Data Contributor at the
@@ -31,7 +62,7 @@ Use PowerShell 7, Azure CLI 2.79.0 or later with the `containerapp` extension,
 Bicep, and the project's Python/`uv` tooling for local preview. Check with
 `az version` and `az extension show --name containerapp`. Select your Azure CLI
 **user** account explicitly as in
-[azure-soc.md](azure-soc.md#prerequisites-and-identity); the script checks
+[Module 0](azure-preflight.md#identity-and-permission-checkpoints); the script checks
 AzureCloud, selected subscription, tenant and signed-in user's object ID and
 never switches accounts. Provide all identifiers explicitly. Use a new isolated
 group, a unique session marker and a lower-case alphanumeric prefix of 3–10
@@ -40,7 +71,7 @@ and `namePrefix` group tags, resource inventory and in-scope role assignments
 before updating or deleting an existing target. It refuses unknown resources
 or grants rather than adopting them.
 
-The operator needs the appropriate narrowly scoped permissions to create the
+The participant deploying their own resources needs the appropriate narrowly scoped permissions to create the
 group, deploy the listed App, Network, Storage, Managed Identity and Registry
 resources, read inventory and role assignments, assign the two roles, and use
 ACR Tasks. Job operators separately need job update/start, execution/replica
@@ -66,6 +97,14 @@ back a plan, and an authenticated log preview drove a synthetic loopback replay
 after scripted approval. A rejected preview made no local changes. The job
 replica was short-lived, so fetch its logs promptly and review the plan in that
 single preview invocation; this observation does not guarantee log retention.
+
+**Choose a route:** deploy your own uniquely named dedicated group (preferred),
+or connect only to an owner's explicitly authorized dedicated HQ job/storage.
+For the second route, agree the operational scopes, job serialization and
+cleanup owner first; never share credentials. Job update/start and log access
+are required, not a human Storage role or private laptop route. A denial is a
+real blocker for your cloud checkpoint; use local evidence or an optional
+facilitator demonstration while the owner reviews it.
 
 From the repository root, replace the placeholders with the explicitly approved
 target. Preview is read-only. For a new group, resource-group ARM what-if cannot
@@ -107,7 +146,11 @@ issued, and the managed identity gets only the documented container and
 registry grants. If role propagation, image pull, DNS or Blob access fails,
 stop and investigate; do not weaken these controls.
 
-Use the storage and job names printed by the script for the following commands.
+If Module 0 already prepared/deployed `$hq`, use `$target = $hq` and **skip
+Prepare/Deploy here**. Otherwise choose a random session/group rather than
+reusing the example literal. Names are derived from subscription/group/session,
+so different participants' unique groups may deploy concurrently. Use the
+storage and job names printed by the script for the following commands.
 Check the effective state and the endpoint connection:
 
 ```powershell
@@ -121,16 +164,39 @@ These checks do not prove the local machine can reach the endpoint.
 
 ## Start one run and review
 
-Start your private workshop on loopback first. After local approval, the bridge
+Complete the three core repairs first and keep the original baseline database;
+restart your private workshop on loopback. A repaired app is the intended
+target: approval authorizes an **attempt**, not bypassing its checks. Depending
+on the bounded selection, a legitimate Holly gift action can succeed, while
+cross-owner web/assistant actions should be denied/rejected. Do not revert code
+to manufacture a successful unauthorized cloud replay. Module 5 compares the
+preserved original core baseline, not a synthetic reconstruction.
+
+After local approval, the bridge
 calls `tools/grinchbot.py` with exactly one catalog scenario and one fixture.
 Web scenarios use the selected fixed gift; the fixed Grinch letter always uses
 `gift-2`. The runner creates a local Holly session and sends only predefined
 requests; it refuses off-catalog combinations and redirects. A normal GrinchBot
 replay with no selection still runs the original four-scenario sequence.
 
-Do not run concurrent executions of this job: this command updates its default
+Do not run concurrent executions of the **same** job: this command updates its default
 run ID. Each run must be a new random UUIDv4; never reuse an ID. The job fails
 if its blob already exists. The startup default `unset` fails closed.
+
+For an **authorized connection instead of deployment**, first define your own
+identity and the owner's exact authorized group (skip Prepare/Deploy/Cleanup):
+
+```powershell
+$target = @{
+  SubscriptionId = $sub
+  TenantId = $tenant
+  PrincipalId = $principal
+  ResourceGroupName = '<owner-authorized-hq-group>'
+}
+```
+
+In the next block fill storage/job names from your deployment output or the
+owner's authorization. Preview must run beside your app with its actual port.
 
 ```powershell
 $storage = '<storage-name-printed-by-deploy>'
@@ -163,6 +229,27 @@ for ($i = 0; $i -lt 60; $i++) {
 if ($status -ne 'Succeeded') { throw 'Execution did not succeed within the polling window' }
 uv run --group dev python infra/hq/preview.py --subscription $target.SubscriptionId --tenant $target.TenantId --principal $target.PrincipalId --storage-account $storage --run-id $run --resource-group $target.ResourceGroupName --job-name $job --execution $execution --target http://127.0.0.1:8000
 ```
+
+Run preview in the same environment as the loopback app with its actual port.
+The `--group dev` dependency group supplies `httpx` to the local runner;
+you do not need to install the cloud job's SDK requirements locally.
+
+**First run: reject.** Read the plan's version, run ID, single scenario/fixture,
+explanation, target and hash. Enter `reject` (anything except the exact approval
+phrase). Expect nonzero exit with `Human did not approve the displayed plan`.
+No replay requests, new local session or events for that UUID should exist;
+inspect `/api/events?run_id=<that-uuid>` while logged in, and verify fixture
+state is unchanged.
+
+**Second run: approve.** Repeat the update/start/poll/preview sequence with a
+fresh UUID. Review the potentially different selection; type exactly
+`approve <the-new-uuid>` only if it matches your intent. Expect one catalog
+scenario's HTTP/result output and that run ID. Inspect its local events:
+a web action has one outcome; the assistant letter has a proposal and outcome.
+Compare with your repaired authorization boundary. Verify normal Holly access
+still works. Human review in this exercise is a deliberate decision, not an
+instruction to approve all cloud output. Automated/scripted approval used in
+technical testing is not a real human review.
 
 The job writes its bounded synthetic plan to Blob through the private endpoint,
 reads it back privately and validates byte identity and schema, then emits one
@@ -228,6 +315,49 @@ unknown resources/grants, and polls deletion for a finite period. It does not
 delete the platform-managed group directly or remove outside grants. If cleanup
 times out, inspect the outcome before retrying; check the managed group's
 platform cleanup and residual charges. Never delete an unrelated group.
+
+Verify actual absence with:
+
+```powershell
+az group exists --subscription $target.SubscriptionId --name $target.ResourceGroupName -o tsv
+```
+
+Expect `false`, not merely a deletion request accepted. The owner cleans up
+owner-provided groups. Partial or retained deployments can still incur charges.
+
+## Hints, failure paths and optional investigations
+
+<details><summary>Hint 1: the plan succeeded but preview failed</summary>
+Check the exact execution/run/job names, selected identity, platform log access
+and company network. The short-lived replica can disappear; do not use "latest".
+Inspect the failed attempt, then create a fresh UUID/execution and preview
+promptly. Missing logs are not approval and not evidence of local execution.
+</details>
+<details><summary>Hint 2: approved action was denied</summary>
+Approval only permits the finite loopback attempt. The repaired server still
+authorizes it as Holly; gift-2 should remain protected. Compare the selected
+scenario/fixture and local run events, not just HTTP 200 on the assistant route:
+its execution result can be rejected inside that response.
+</details>
+
+On deployment, role propagation, image pull, DNS, policy or log access failure,
+stop and inspect the exact resource/error; never expose Blob or the app, share
+tokens, broaden roles or bypass policy. On stale/altered/off-catalog plan,
+missing approval or unexpected target, preview stops without replay. On replay
+network failure, an earlier request may already have reached the app: inspect
+that UUID's events before any new run. Keep the preserved core baseline.
+If cloud is unavailable, inspect the pure planner and local mission evidence;
+label that fallback as local-only, not a completed cloud module.
+
+**Optional safe investigations:** compute `select` twice for the same UUID in
+the Python REPL (same selection, no Azure call); inspect the role scopes in
+Azure; compare approval versus rejection events; explain why write access to
+Blob is not an immutable ledger and why authenticated logs are not a private
+network tunnel. Run the existing malformed/stale-plan tests offline rather
+than tampering with shared resources. Don't remove guardrails to make an
+experiment pass. See [separate spoilers](solutions.md#optional-cloud-checkpoints-spoilers).
+For post-session exploration retain resources only with explicit cost/cleanup
+ownership, or redeploy a fresh group later.
 
 References: [Container Apps VNet](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks),
 [Container Apps jobs](https://learn.microsoft.com/azure/container-apps/jobs),

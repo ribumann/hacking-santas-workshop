@@ -319,6 +319,39 @@ class IdentityTests(unittest.TestCase):
 
 
 class SocTests(unittest.TestCase):
+    def test_preview_never_contacts_azure(self):
+        args = ["soc.py", "--db", "workshop.sqlite3", "--run-id", "baseline-1", "--preview"]
+        with mock.patch.object(sys, "argv", args), \
+                mock.patch.object(soc, "load_events", return_value=[{"Result": "success"}]), \
+                mock.patch.object(soc, "preflight") as identity, mock.patch.object(soc, "request") as request, \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            soc.main()
+        identity.assert_not_called()
+        request.assert_not_called()
+        self.assertIn("nothing uploaded", output.getvalue())
+
+    def test_query_existing_batch_never_reuploads_and_detects_duplicates(self):
+        sub, tenant, principal, workspace = (str(uuid.uuid4()) for _ in range(4))
+        args = ["soc.py", "--subscription", sub, "--tenant", tenant, "--principal", principal,
+                "--resource-group", "test-rg", "--dcr", "test-dcr", "--workspace-id", workspace,
+                "--db", "workshop.sqlite3", "--run-id", "baseline-1", "--query-batch", RUN]
+        for count in (1, 2):
+            with self.subTest(count=count), mock.patch.object(sys, "argv", args), \
+                    mock.patch.object(soc, "load_events", return_value=[{"Result": "success"}]), \
+                    mock.patch.object(soc, "preflight", return_value=(sub, tenant, principal)), \
+                    mock.patch.object(soc, "az") as azure, mock.patch.object(soc, "token", return_value="token"), \
+                    mock.patch.object(soc, "request", return_value=json.dumps({"tables": [{"rows": [[count]]}]}).encode()) as request, \
+                    mock.patch("sys.stdout", new_callable=io.StringIO):
+                if count == 1:
+                    soc.main()
+                else:
+                    with self.assertRaisesRegex(ValueError, "duplicate"):
+                        soc.main()
+            azure.assert_not_called()
+            request.assert_called_once()
+            self.assertIn("api.loganalytics.azure.com", request.call_args.args[0])
+            self.assertIn(RUN, request.call_args.args[2]["query"])
+
     def test_loads_actual_workshop_rows_and_excludes_details(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "workshop.sqlite3"

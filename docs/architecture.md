@@ -39,17 +39,17 @@ flowchart LR
     E -->|explicit limited export| U[SOC uploader]
     U -->|direct DCR| L[Log Analytics table]
     L --> K[KQL batch comparison]
-    K --> F[Facilitator debrief]
+    K --> F[Participant investigation]
     J --> F
 ```
 
-Capture baseline **before** editing, then use a different run ID after repairs. Reset preserves the original events. The optional [SOC guide](azure-soc.md) describes selection, identity preflight, bounded export and polling: it sends selected event fields, not `details`, letters, addresses or session tokens. Query the printed batch IDs to avoid counting re-exports twice. Sentinel is used only if already enabled on that exact workspace; otherwise query Log Analytics. Timeout or zero matching rows is not evidence of ingestion.
+Capture baseline **before** editing, then use a different run ID after repairs. Reset preserves the original events. The optional participant [Module 5](azure-soc.md) describes selection, identity preflight, local export preview, bounded export and query-only polling: it sends selected event fields, not `details`, letters, addresses or session tokens. Query the printed batch IDs to avoid counting re-exports twice. Sentinel is used only if already enabled on that exact workspace; otherwise query Log Analytics. Timeout or zero matching rows is not evidence of ingestion. This custom telemetry is not a Defender alert or deployed detection.
 
 ## Optional Grinch HQ
 
 ```mermaid
 flowchart LR
-    F[Facilitator] -->|Start bounded job| C[Cloud job]
+    F[Authorized participant] -->|Start bounded job| C[Cloud job]
     C -->|Private upload and readback| B[(Private plan blob)]
     C -->|Verified plan envelope| L[Exact execution log]
     F -->|Authenticated log fetch| L
@@ -63,3 +63,23 @@ flowchart LR
 The cloud job proposes; it does **not** execute against the participant app. It uploads and reads back the plan through the Blob private endpoint, then emits a bounded envelope to its execution log. Local preview fetches the specified execution and its replica through the authenticated platform log path, validates the exact plan, run, freshness and local runner, displays its hash and requires approval before executing the in-memory selection. This is not a private laptop-to-Blob connection. The blob is not an immutable ledger: authorized writers can replace content and refresh its timestamp. The local user, clock, job image and scoped Azure access remain trust assumptions. No session token is sent to the job.
 
 The relay was exercised in a representative tenant without a self-hosted VM; other environments still need the documented identity, permissions and platform-log connectivity. The short-lived replica may disappear, so fetch logs promptly and review in one preview invocation. Missing logs or approval fail closed. Optional direct Blob preview requires a separate private route, DNS and container-scoped reader role. See the [Grinch HQ guide](azure-grinch-hq.md) for prerequisites, commands, failure handling and cleanup.
+
+## Optional participant cloud isolation
+
+[Module 0](azure-preflight.md) prepares separate new groups per participant and
+extension. Scripts derive names from subscription/group/session and check
+ownership, inventory and grants before writes or deletion. Different groups
+can deploy concurrently in one subscription, subject to quota/policy. A single
+HQ job must be serialized because its default run ID is mutable. An owner's
+explicitly authorized shared resource route keeps individual user identities
+and requires owner-managed scopes and cleanup, not credential sharing.
+
+The core stays on private Codespaces/loopback; neither extension deploys the
+intentionally vulnerable app. HQ's job is a deterministic UUID-to-catalog
+planner, not an LLM; a private Blob readback plus authenticated platform log
+relay is not direct laptop-to-Blob connectivity. SOC's ingestion endpoint is
+authenticated HTTPS to a DCR; ingestion access and workspace query access are
+separate. Module 4 cannot erase or reconstruct the original core baseline;
+Module 5 reads its original stored events alongside the repaired run.
+All cloud work is optional/pre-work or explicitly replaces the final demo:
+the three-mission 60-minute active route is unchanged.

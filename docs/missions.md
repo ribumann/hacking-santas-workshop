@@ -35,3 +35,25 @@ View `/api/events?run_id=baseline-1` after logging in. Correlate `run_id`, `acto
 If stuck, consult [solutions and rescue](solutions.md). The reminder checkboxes on the page are personal notes only; demonstrate success through requests, code, and correlated events.
 
 After all three repairs and a server restart, run `uv run python tools/check_fixes.py` for an independent behavior check. It changes Holly's synthetic address, preserves event history, and reports a new verification run ID. It fails visibly on an unpatched or partially patched app.
+
+## Optional complete-curriculum route
+
+The core ends above. Modules 4/5 are participant-operated extensions, not
+operator-only demonstrations, and neither changes the three core missions.
+Full extensions are self-paced afterward; with pre-work complete, one bounded
+review/query can instead replace the final 15-minute demo. Do not attempt
+provisioning plus both extensions inside that slot.
+
+| Module | Learning goal and completion checkpoint |
+|---|---|
+| [0: deploy/preflight](azure-preflight.md) | Optional preparation **before** the timed workshop. Select your own authorized identity, unique groups and approved region; review what-if/costs and deploy only chosen extensions. Stop honestly on RBAC/policy/network/capacity denial. No Azure is needed for 1-3. |
+| [4: Grinch HQ](azure-grinch-hq.md) | Operate your own or explicitly authorized job; explain how a deterministic bounded plan crosses private Blob and authenticated execution logs. Reject one fresh preview without local events, then inspect/approve another and correlate the single loopback scenario. Approval does not bypass repaired authorization. |
+| [5: North Pole SOC](azure-soc.md) | Preview a limited export of actual `baseline-1` and `repaired-1` rows; upload each once, wait for real ingestion and compare the two batch IDs using KQL. Explain the baseline audit gap without inventing evidence. This is telemetry, not a Defender alert. |
+
+Keep the same database throughout the transition. Reset never recreates
+baseline events; it only resets gifts. Never revert repairs to get a new
+baseline. If you did not capture one before edits, mark that comparison
+incomplete and do the repaired-only investigation. Module 5 is independent
+of Module 4; don't substitute HQ's one-action UUID runs for the full core runs.
+Each guide contains progressive hints, safe experiments, fallback and cleanup.
+Repair spoilers stay in [solutions](solutions.md#optional-cloud-checkpoints-spoilers).

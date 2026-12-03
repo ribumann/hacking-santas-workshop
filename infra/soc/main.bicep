@@ -6,7 +6,14 @@ param workspaceName string
 param dcrName string
 @description('Object ID of the explicitly selected signed-in user.')
 param ingestionPrincipalId string
+@description('Ownership marker for the isolated participant session.')
+param sessionTag string
 param location string = resourceGroup().location
+
+var ownershipTags = {
+  purpose: 'operation-save-christmas-soc'
+  session: sessionTag
+}
 
 var columns = [
   { name: 'TimeGenerated', type: 'datetime' }
@@ -22,6 +29,7 @@ var columns = [
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: workspaceName
   location: location
+  tags: ownershipTags
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
@@ -45,6 +53,7 @@ resource table 'Microsoft.OperationalInsights/workspaces/tables@2022-10-01' = {
 resource dcr 'Microsoft.Insights/dataCollectionRules@2024-03-11' = {
   name: dcrName
   location: location
+  tags: ownershipTags
   kind: 'Direct'
   properties: {
     streamDeclarations: {
