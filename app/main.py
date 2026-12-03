@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -57,6 +57,11 @@ def login(actor: str = Form(...)):
     response = RedirectResponse("/", status_code=303)
     response.set_cookie("north_pole_session", token, httponly=True, samesite="strict")
     return response
+
+
+@app.get("/guide", response_class=PlainTextResponse)
+def guide():
+    return (ROOT.parent / "docs" / "missions.md").read_text(encoding="utf-8")
 
 
 @app.get("/api/gifts/{gift_id}")

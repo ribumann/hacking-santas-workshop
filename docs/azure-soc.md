@@ -103,6 +103,13 @@ new batch; choose one baseline and one repaired batch in `infra/soc/hunt.kql`
 to avoid double counting and compare actual outcomes. The deliberate rejected
 assistant-event gap remains visible in baseline data.
 
+A representative company-managed subscription was validated in North Europe:
+the direct DCR ingested five baseline and six repaired synthetic events, and
+the repository KQL showed the expected successful versus denied/rejected
+outcomes. West Europe was unavailable to that subscription for new resources.
+Similar policy coverage is encouraging, but does not guarantee another
+participant's region, deployment permissions or query access.
+
 The table and direct DCR schema changed from the earlier synthetic demo. Use a
 new dedicated deployment; do not silently update or replace an existing table
 or DCR. Ask its owner about migration and retention if it was already deployed.

@@ -2,7 +2,7 @@
 
 ## Before the clock starts
 
-Use your own private instance, select Holly, and run `uv run python tools/grinchbot.py --run-id baseline-1` in another terminal. Keep the output and run ID. If this fails, check the server is listening on `127.0.0.1:8000`; do not change it to a public bind. Baseline events remain after fixture reset. Read the [safety boundaries](../README.md) first.
+Use your own private instance, select Holly, and run `uv run python tools/grinchbot.py --run-id baseline-1` in another terminal. Keep the output and run ID. If this fails, check the server is listening on `127.0.0.1:8000`, or pass `--target http://127.0.0.1:<your-port>` if you selected a different port; do not change it to a public bind. Baseline events remain after fixture reset. Read the [safety boundaries](../README.md) first.
 
 The 60-minute active exploration is three **20-minute** missions. Manual investigation is sufficient. Copilot is optional: use it only in this approved local lab and review every proposed change. After each code change, stop the server with Ctrl+C and restart the same command so Python loads your edits; the database and baseline events persist.
 

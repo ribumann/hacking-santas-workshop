@@ -1,6 +1,7 @@
 """Explicit, signed-in Azure CLI identity checks for the optional demos."""
 import base64
 import json
+import re
 import shutil
 import subprocess
 import urllib.request
@@ -23,7 +24,9 @@ def az(*args):
         capture_output=True, text=True, timeout=30, check=False,
     )
     if result.returncode:
-        raise RuntimeError("Azure CLI request failed; check sign-in and target permissions")
+        command = " ".join(part for part in args[:3] if re.fullmatch(r"[a-z][a-z0-9-]*", part))
+        raise RuntimeError(f"Azure CLI {command} failed (exit {result.returncode}); "
+                           "check sign-in and target permissions")
     return json.loads(result.stdout)
 
 

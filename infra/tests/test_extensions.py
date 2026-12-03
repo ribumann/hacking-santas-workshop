@@ -205,6 +205,17 @@ class PlanTests(unittest.TestCase):
 
     def test_job_uses_managed_identity_and_create_only_upload(self):
         blob = mock.Mock()
+        stored = encoded(plan.select(RUN))
+        blob.get_blob_properties.return_value = types.SimpleNamespace(
+            size=len(stored), last_modified=dt.datetime.now(dt.timezone.utc))
+
+        def download_blob(*, offset=None, length=None, timeout=None):
+            if offset is None and length is not None:
+                raise ValueError("An offset is required for a bounded download")
+            self.assertEqual((offset, length, timeout), (0, plan.MAX_BYTES + 1, 30))
+            return types.SimpleNamespace(readall=lambda: stored)
+
+        blob.download_blob.side_effect = download_blob
         service = mock.Mock()
         service.get_blob_client.return_value = blob
         credential = mock.Mock()
@@ -214,15 +225,76 @@ class PlanTests(unittest.TestCase):
                                          "azure.storage": mock.Mock(), "azure.storage.blob": storage_module}), \
                 mock.patch.dict("os.environ", {"STORAGE_ACCOUNT": "examplestorage",
                                               "RUN_ID": RUN, "AZURE_CLIENT_ID": "client"}), \
-                mock.patch("sys.stdout", new_callable=io.StringIO):
+                mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             job.main()
         credential.assert_called_once_with(client_id="client")
+        credential.return_value.get_token.assert_called_once_with("https://storage.azure.com/.default")
         service.get_blob_client.assert_called_once_with(container="plans", blob=f"{RUN}.json")
         self.assertFalse(blob.upload_blob.call_args.kwargs["overwrite"])
         self.assertEqual(plan.validate(blob.upload_blob.call_args.args[0], RUN), plan.select(RUN))
+        self.assertIn("Planner stage=private_blob_readback", output.getvalue())
+        lines = [json.dumps({"Log": line}) for line in output.getvalue().splitlines()]
+        raw, _ = preview.parse_relay("\n".join(lines), "examplestorage", RUN)
+        self.assertEqual(raw, stored)
+
+    def test_job_failure_summary_uses_only_sanitized_error_metadata(self):
+        error = RuntimeError("secret request contents")
+        error.response = mock.Mock(status_code=403, headers={"x-ms-error-code": "AuthorizationPermissionMismatch"})
+        self.assertIn("status=403 code=AuthorizationPermissionMismatch", job.failure_summary(error))
+        error.response.headers["x-ms-error-code"] = "secret request contents"
+        self.assertEqual(job.failure_summary(error), "RuntimeError status=403 code=")
+        error.response = types.SimpleNamespace(status_code=503)
+        self.assertEqual(job.failure_summary(error), "RuntimeError status=503 code=")
+
+    def test_job_rejects_changed_blob_before_logging_a_plan(self):
+        blob = mock.Mock()
+        stored = b" " + encoded(plan.select(RUN))
+        blob.get_blob_properties.return_value = types.SimpleNamespace(
+            size=len(stored), last_modified=dt.datetime.now(dt.timezone.utc))
+        blob.download_blob.return_value.readall.return_value = stored
+        service = mock.Mock()
+        service.get_blob_client.return_value = blob
+        modules = {"azure": mock.Mock(), "azure.identity": mock.Mock(),
+                   "azure.storage": mock.Mock(),
+                   "azure.storage.blob": mock.Mock(BlobServiceClient=mock.Mock(return_value=service))}
+        with mock.patch.dict(sys.modules, modules), \
+                mock.patch.dict("os.environ", {"STORAGE_ACCOUNT": "examplestorage",
+                                              "RUN_ID": RUN, "AZURE_CLIENT_ID": "client"}), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaisesRegex(ValueError, "changed after creation"):
+                job.main()
+        self.assertNotIn("HQ_PLAN_V1", output.getvalue())
+
+    def test_job_rejects_invalid_blob_metadata_before_readback(self):
+        blob = mock.Mock()
+        service = mock.Mock()
+        service.get_blob_client.return_value = blob
+        modules = {"azure": mock.Mock(), "azure.identity": mock.Mock(),
+                   "azure.storage": mock.Mock(),
+                   "azure.storage.blob": mock.Mock(BlobServiceClient=mock.Mock(return_value=service))}
+        for size, modified in ((None, dt.datetime.now(dt.timezone.utc)),
+                               (plan.MAX_BYTES + 1, dt.datetime.now(dt.timezone.utc)),
+                               (1, dt.datetime.now())):
+            blob.get_blob_properties.return_value = types.SimpleNamespace(size=size, last_modified=modified)
+            with self.subTest(size=size, modified=modified), mock.patch.dict(sys.modules, modules), \
+                    mock.patch.dict("os.environ", {"STORAGE_ACCOUNT": "examplestorage",
+                                                  "RUN_ID": RUN, "AZURE_CLIENT_ID": "client"}), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO), self.assertRaises(ValueError):
+                job.main()
+        blob.download_blob.assert_not_called()
 
 
 class IdentityTests(unittest.TestCase):
+    def test_cli_failure_identifies_command_without_exposing_output(self):
+        result = types.SimpleNamespace(returncode=1, stdout="", stderr="sensitive request output")
+        with mock.patch.object(azure_common.shutil, "which", return_value="az"), \
+                mock.patch.object(azure_common.subprocess, "run", return_value=result), \
+                self.assertRaises(RuntimeError) as error:
+            azure_common.az("containerapp", "job", "replica", "list", "--subscription", "secret-value")
+        self.assertIn("containerapp job replica failed (exit 1)", str(error.exception))
+        self.assertNotIn("sensitive", str(error.exception))
+        self.assertNotIn("secret-value", str(error.exception))
+
     def test_preflight_checks_selected_user_and_target(self):
         subscription, tenant, principal = (str(uuid.uuid4()) for _ in range(3))
         account = {"id": subscription, "tenantId": tenant, "user": {"type": "user"}}

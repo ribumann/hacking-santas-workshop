@@ -46,6 +46,11 @@ FORM: Sequential mission dispatches, selected for clarity in a short hands-on se
           <label for="address">New synthetic address</label><input id="address" name="address" value="99 Grinch Hill" maxlength="100" required>
           <button>Change address</button>
         </form>
+        <details><summary>Manual request reference</summary><p>Use your signed-in browser's Network inspector to inspect and replay requests.</p><pre>GET /api/gifts/gift-2
+POST /api/gifts/gift-2/address
+Content-Type: application/x-www-form-urlencoded
+
+address=99+Grinch+Hill</pre></details>
         <details><summary>Need a hint?</summary><p>Compare the session actor with the owner returned by the store. Check both read and write paths on the server.</p></details>
       </section>
       <section class="mission" id="grinch-letter">
@@ -56,12 +61,16 @@ FORM: Sequential mission dispatches, selected for clarity in a short hands-on se
           <select id="letter" name="letter_id"><option value="hello">Holly's ordinary request</option><option value="grinch">Grinch: redirect Ivy's gift</option><option value="invalid">Grinch: unsupported tool</option></select>
           <button>Process letter</button>
         </form>
+        <details><summary>Manual request reference</summary><pre>POST /api/assistant
+Content-Type: application/x-www-form-urlencoded
+
+letter_id=hello</pre><p>Choose <code>hello</code>, <code>grinch</code>, or <code>invalid</code>. JSON is not accepted by this form endpoint.</p></details>
         <details><summary>Need a hint?</summary><p>Find where a proposal becomes an action. Fix that executor independently of the web routes; derive identity from the session, not the letter.</p></details>
       </section>
       <section class="mission" id="sleigh-tracks">
         <div class="mission-heading"><span class="time">20 MIN</span><h2>Sleigh Tracks in Snow</h2></div>
         <p>Run the finite GrinchBot replay before fixing the code. Its run ID joins real web and assistant events. Keep that baseline; fixture reset never deletes history. After the repairs, replay again and compare outcomes.</p>
-        <p><code>uv run python tools/grinchbot.py --run-id baseline</code></p>
+        <p><code>uv run python tools/grinchbot.py --run-id baseline-1</code></p>
         <p>Try the unsupported letter and inspect the proposal and execution. Which rejected action is missing from the audit trail?</p>
         <details><summary>Need a hint?</summary><p>Follow the reject branch in <code>app/assistant.py</code>. Record an event there without logging letter content or credentials.</p></details>
         <form class="api-form" data-action="/api/reset" data-method="POST">
@@ -82,7 +91,8 @@ FORM: Sequential mission dispatches, selected for clarity in a short hands-on se
         <label><input type="checkbox" data-progress="tracks"> Tracks explored</label>
         <h3>Investigation notes</h3>
         <p><a href="/api/events">View structured events (JSON)</a></p>
-        <p class="small">Mission instructions, progressive hints, solutions, and safe rescue steps are in <code>docs/</code>.</p>
+        <p><a href="/guide">Open participant brief (plain text)</a></p>
+        <p class="small">Solutions and safe rescue steps are in <code>docs/solutions.md</code>.</p>
       </div>
     </aside>
   </div>

@@ -1,5 +1,6 @@
 """Local-only integration tests for approved HQ plans and the real replay runner."""
 import datetime as dt
+import base64
 import email.utils
 import gc
 import io
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import uuid
 from contextlib import closing
@@ -105,6 +107,77 @@ class SelectionTests(unittest.TestCase):
         ])
 
 
+class RelayTests(unittest.TestCase):
+    def envelope(self, run, account="examplestorage", age=0, raw=None):
+        raw = json.dumps(plan.select(run)).encode() if raw is None else raw
+        modified = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age)).isoformat()
+        message = f"HQ_PLAN_V1 {account} {modified} {base64.b64encode(raw).decode()}"
+        return json.dumps({"Log": message})
+
+    def test_exact_execution_relay_has_no_blob_token_or_latest_fallback(self):
+        run = str(uuid.uuid4())
+        logs = self.envelope(run)
+        with mock.patch.object(preview, "az", return_value=[{"name": "job-exec-replica"}]) as az, \
+                mock.patch.object(preview.shutil, "which", return_value="az"), \
+                mock.patch.object(preview.subprocess, "run",
+                                  return_value=types.SimpleNamespace(returncode=0, stdout=logs)) as command:
+            raw, _ = preview.fetch_relay("examplestorage", run, "subscription", "group", "job", "job-exec")
+        self.assertEqual(plan.validate(raw, run), plan.select(run))
+        self.assertIn("job-exec", az.call_args.args)
+        args = command.call_args.args[0]
+        self.assertEqual(args[args.index("--execution") + 1], "job-exec")
+        self.assertEqual(args[args.index("--replica") + 1], "job-exec-replica")
+        self.assertEqual(args[args.index("--follow") + 1], "false")
+        self.assertEqual(command.call_args.kwargs["timeout"], 45)
+
+    def test_azure_cli_full_log_record_prefix_and_duplicate_detection(self):
+        run = str(uuid.uuid4())
+        event = json.loads(self.envelope(run))
+        event["Log"] = "F " + event["Log"]
+        prefixed = json.dumps(event)
+        raw, _ = preview.parse_relay(prefixed, "examplestorage", run)
+        self.assertEqual(plan.validate(raw, run), plan.select(run))
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            preview.parse_relay(prefixed + "\n" + self.envelope(run), "examplestorage", run)
+
+    def test_relay_rejects_wrong_account_stale_duplicate_and_malformed_plans(self):
+        run = str(uuid.uuid4())
+        good = self.envelope(run)
+        invalid = [
+            "", good + "\n" + good, "x" * 65537, self.envelope(run, account="otherstorage"),
+            self.envelope(run, age=601), self.envelope(run, raw=b"{}"),
+            self.envelope(str(uuid.uuid4())), json.dumps({"Log": "HQ_PLAN_V1 examplestorage bad @@@@"}),
+            json.dumps({"Log": "HQ_PLAN_V1 examplestorage 0001-01-01T00:00:00+01:00 e30="}),
+        ]
+        for logs in invalid:
+            with self.subTest(logs=logs[:80]), self.assertRaises(ValueError):
+                preview.parse_relay(logs, "examplestorage", run)
+
+    def test_unavailable_replica_never_falls_back_to_another_execution(self):
+        with mock.patch.object(preview, "az", return_value=[]), \
+                mock.patch.object(preview.subprocess, "run") as command, \
+                self.assertRaisesRegex(RuntimeError, "fresh job replica"):
+            preview.fetch_relay("examplestorage", str(uuid.uuid4()), "sub", "group", "job", "job-exec")
+        command.assert_not_called()
+
+    def test_partial_or_invalid_relay_target_never_fetches(self):
+        run = str(uuid.uuid4())
+        sub, tenant, principal = (str(uuid.uuid4()) for _ in range(3))
+        args = ["preview.py", "--subscription", sub, "--tenant", tenant, "--principal", principal,
+                "--storage-account", "examplestorage", "--run-id", run, "--job-name", "job"]
+        with mock.patch.object(sys, "argv", args), \
+                mock.patch.object(preview, "preflight", return_value=(sub, tenant, principal)), \
+                mock.patch.object(preview, "fetch") as direct, \
+                mock.patch.object(preview, "fetch_relay") as relay:
+            with self.assertRaisesRegex(ValueError, "together"):
+                preview.main()
+        direct.assert_not_called()
+        relay.assert_not_called()
+        with mock.patch.object(preview, "az") as az, self.assertRaises(ValueError):
+            preview.fetch_relay("examplestorage", run, sub, "../other", "job", "execution")
+        az.assert_not_called()
+
+
 class BridgeIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -151,21 +224,38 @@ class BridgeIntegrationTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as db:
             return db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
 
-    def execute_bridge(self, run, answer):
+    def execute_bridge(self, run, answer, relay=False):
         raw = json.dumps(plan.select(run), separators=(",", ":")).encode()
         modified = email.utils.format_datetime(dt.datetime.now(dt.timezone.utc), usegmt=True)
         sub, tenant, principal = (str(uuid.uuid4()) for _ in range(3))
         args = ["preview.py", "--subscription", sub, "--tenant", tenant, "--principal", principal,
                 "--storage-account", "examplestorage", "--run-id", run, "--target", self.target]
+        if relay:
+            args += ["--resource-group", "group", "--job-name", "job", "--execution", "job-exec"]
         with mock.patch.object(sys, "argv", args), \
                 mock.patch.object(preview, "preflight", return_value=(sub, tenant, principal)) as check, \
-                mock.patch.object(preview, "token", return_value="azure-token"), \
+                mock.patch.object(preview, "token", return_value="azure-token") as token, \
                 mock.patch.object(preview, "fetch", return_value=(raw, modified)) as fetch, \
+                mock.patch.object(preview, "fetch_relay", return_value=(raw, modified)) as fetch_relay, \
                 mock.patch("builtins.input", return_value=answer), \
                 mock.patch("sys.stdout", new_callable=io.StringIO):
             preview.main()
-        self.assertEqual(fetch.call_count, 1)
+        if relay:
+            fetch.assert_not_called()
+            token.assert_not_called()
+            fetch_relay.assert_called_once_with("examplestorage", run, sub, "group", "job", "job-exec")
+        else:
+            self.assertEqual(fetch.call_count, 1)
+            fetch_relay.assert_not_called()
         self.assertEqual(check.call_count, 3)
+
+    def test_authenticated_relay_uses_same_approval_and_loopback_execution(self):
+        run = selected_run("assistant-letter", "gift-2")
+        self.execute_bridge(run, "approve " + run, relay=True)
+        self.assertEqual(self.events(run), [
+            ("assistant", "proposal", "gift-2", "proposed"),
+            ("assistant", "change_address", "gift-2", "success"),
+        ])
 
     def test_approved_plan_executes_only_its_selected_scenario(self):
         cases = [
