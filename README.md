@@ -29,6 +29,8 @@ uv run python tools/grinchbot.py --run-id baseline-1
 
 GrinchBot accepts only an explicit `http://127.0.0.1:<port>` target, performs a fixed finite set of requests, refuses redirects, and contains no shell, arbitrary URL, or exfiltration capability. The app's reset button restores only the two synthetic orders and preserves all event history and code. Use a new run ID for each replay.
 
+If port 8000 is occupied, start on another loopback port and pass the same target to every tool, for example `uv run python tools/grinchbot.py --target http://127.0.0.1:8001 --run-id baseline-1` and `uv run python tools/check_fixes.py --target http://127.0.0.1:8001`. The in-page controls automatically use the current app origin.
+
 The [spoiler solutions](docs/solutions.md) explain code fixes and checked rescue commands that refuse conflicts rather than overwrite edits. [Facilitator instructions](docs/facilitator.md) include timing, troubleshooting and verification. [North Pole SOC](docs/azure-soc.md) and [Grinch HQ](docs/azure-grinch-hq.md) are optional facilitator-owned Azure extensions, not prerequisites.
 
 ## Development
