@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operation Save Christmas</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<!-- THESIS: An operational Christmas dispatch desk, not a leaderboard.
+OWN-WORLD: Evergreen, snow, and bright ribbon-red; ruled dispatch sheets and practical controls.
+STORY: Explore three connected incidents, fix their real trust boundaries, then investigate their traces.
+FIRST VIEWPORT: A workshop title and safety notice lead directly into identity and the mission roster.
+FORM: Sequential mission dispatches, selected for clarity in a short hands-on session. -->
+<header class="masthead">
+  <div class="wrap">
+    <div class="brand">NORTH POLE <span>WORKSHOP</span></div>
+    <h1>Operation Save Christmas</h1>
+    <p>Three incidents. One workshop. Help the elves protect their deliveries.</p>
+    <p class="safety"><strong>Training environment:</strong> deliberately vulnerable and synthetic. Keep the port private and use only your own instance.</p>
+  </div>
+</header>
+<main class="wrap">
+  <section class="identity" aria-labelledby="identity-title">
+    <div>
+      <h2 id="identity-title">Your elf identity</h2>
+      <p>{% if actor %}Signed in as <strong>{{ actor|capitalize }}</strong>.{% else %}Choose an elf to start; this creates a server-held workshop session.{% endif %}</p>
+    </div>
+    <form action="/session" method="post">
+      <label for="actor">Workshop elf</label>
+      <select id="actor" name="actor"><option value="holly">Holly</option><option value="ivy">Ivy</option></select>
+      <button>Choose elf</button>
+    </form>
+  </section>
+  <div class="layout">
+    <div>
+      <section class="mission" id="gift-swap">
+        <div class="mission-heading"><span class="time">20 MIN</span><h2>The Great Gift Swap</h2></div>
+        <p>Holly's order is <code>gift-1</code>; Ivy's is <code>gift-2</code>. Can Holly read or alter Ivy's delivery? Investigate the requests manually before asking Copilot for help.</p>
+        <form class="api-form" data-action="/api/gifts/" data-method="GET">
+          <label for="gift-read">Gift ID to read</label><input id="gift-read" name="gift_id" value="gift-2" required>
+          <button>Read order</button>
+        </form>
+        <form class="api-form" data-action="/api/gifts/" data-method="POST">
+          <label for="gift-write">Gift ID to change</label><input id="gift-write" name="gift_id" value="gift-2" required>
+          <label for="address">New synthetic address</label><input id="address" name="address" value="99 Grinch Hill" maxlength="100" required>
+          <button>Change address</button>
+        </form>
+        <details><summary>Need a hint?</summary><p>Compare the session actor with the owner returned by the store. Check both read and write paths on the server.</p></details>
+      </section>
+      <section class="mission" id="grinch-letter">
+        <div class="mission-heading"><span class="time">20 MIN</span><h2>Letter from the Grinch</h2></div>
+        <p>The elf assistant below is a <strong>deterministic simulator</strong>, not a language model. Each letter selects a predefined proposal; this demonstrates a trust-boundary failure, not proof of real prompt-injection behavior.</p>
+        <form class="api-form" data-action="/api/assistant" data-method="POST">
+          <label for="letter">Untrusted letter</label>
+          <select id="letter" name="letter_id"><option value="hello">Holly's ordinary request</option><option value="grinch">Grinch: redirect Ivy's gift</option><option value="invalid">Grinch: unsupported tool</option></select>
+          <button>Process letter</button>
+        </form>
+        <details><summary>Need a hint?</summary><p>Find where a proposal becomes an action. Fix that executor independently of the web routes; derive identity from the session, not the letter.</p></details>
+      </section>
+      <section class="mission" id="sleigh-tracks">
+        <div class="mission-heading"><span class="time">20 MIN</span><h2>Sleigh Tracks in Snow</h2></div>
+        <p>Run the finite GrinchBot replay before fixing the code. Its run ID joins real web and assistant events. Keep that baseline; fixture reset never deletes history. After the repairs, replay again and compare outcomes.</p>
+        <p><code>uv run python tools/grinchbot.py --run-id baseline</code></p>
+        <p>Try the unsupported letter and inspect the proposal and execution. Which rejected action is missing from the audit trail?</p>
+        <details><summary>Need a hint?</summary><p>Follow the reject branch in <code>app/assistant.py</code>. Record an event there without logging letter content or credentials.</p></details>
+        <form class="api-form" data-action="/api/reset" data-method="POST">
+          <button class="secondary">Reset synthetic gifts</button>
+        </form>
+        <p class="small">Reset preserves your code and all events.</p>
+      </section>
+    </div>
+    <aside aria-label="Workshop desk">
+      <div class="desk">
+        <h2>Dispatch desk</h2>
+        <p>Responses appear here. Success means verified behavior after a code fix—not a checked box.</p>
+        <pre id="result" aria-live="polite" tabindex="-1">Ready for your first request.</pre>
+        <h3>Personal notes</h3>
+        <p class="small">Stored only in this browser; these are reminders, not proof of completion.</p>
+        <label><input type="checkbox" data-progress="gift"> Gift swap explored</label><br>
+        <label><input type="checkbox" data-progress="letter"> Letter explored</label><br>
+        <label><input type="checkbox" data-progress="tracks"> Tracks explored</label>
+        <h3>Investigation notes</h3>
+        <p><a href="/api/events">View structured events (JSON)</a></p>
+        <p class="small">Mission instructions, progressive hints, solutions, and safe rescue steps are in <code>docs/</code>.</p>
+      </div>
+    </aside>
+  </div>
+</main>
+<footer><div class="wrap">Synthetic data only · Private instance · No model or cloud account required</div></footer>
+<script src="/static/workshop.js" defer></script>
+</body>
+</html>

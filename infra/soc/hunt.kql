@@ -1,0 +1,9 @@
+// Replace both batch IDs with the IDs printed by the two exports.
+let BaselineBatch = '<baseline-batch-uuid>';
+let RepairedBatch = '<repaired-batch-uuid>';
+SantaWorkshop_CL
+| where BatchId in (BaselineBatch, RepairedBatch)
+| extend Phase = iff(BatchId == BaselineBatch, 'baseline', 'repaired')
+| summarize Events = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
+    by Phase, RunId, Actor, Surface, Action, Target, Result
+| order by Surface asc, Action asc, Target asc, Phase asc
