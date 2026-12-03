@@ -30,7 +30,7 @@ The three missions are exactly **60 minutes of active exploration**; setup, debr
 
 ## Start your private workshop
 
-**Private Codespaces (preferred):** create your own Codespace from this repository. Wait for setup, open a terminal and run:
+**Private Codespaces (preferred):** [Create your own Codespace for this workshop](https://codespaces.new/ribumann/hacking-santas-workshop). Wait for setup, open a terminal and run:
 
 ```sh
 uv sync --locked
