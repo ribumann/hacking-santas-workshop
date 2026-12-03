@@ -1,0 +1,10 @@
+{
+  "name": "Operation Save Christmas",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "python -m pip install uv && uv sync --locked",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {"label": "North Pole workshop", "visibility": "private", "onAutoForward": "notify"}
+  },
+  "remoteEnv": {"PYTHONUNBUFFERED": "1"}
+}
