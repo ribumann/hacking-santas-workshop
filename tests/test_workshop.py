@@ -68,6 +68,11 @@ def test_home_accessible_without_session(client):
     assert page.status_code == 200
     assert "deterministic simulator" in page.text
     assert 'lang="en"' in page.text
+    assert "application/x-www-form-urlencoded" in page.text
+    assert "/api/gifts/gift-2/address" in page.text
+    guide = client.get("/guide")
+    assert guide.status_code == 200 and guide.headers["content-type"].startswith("text/plain")
+    assert "Participant mission brief" in guide.text
 
 
 def test_replay_stops_on_redirect():

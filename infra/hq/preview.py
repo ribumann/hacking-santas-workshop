@@ -1,11 +1,14 @@
 """Fetch, review and execute a fresh plan only through a selective local runner."""
 import argparse
+import base64
+import binascii
 import datetime as dt
 import email.utils
 import hashlib
 import inspect
 import json
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -13,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from azure_common import open_no_redirect, preflight, token
+from azure_common import az, open_no_redirect, preflight, token
 from plan import MAX_BYTES, run_id, validate
 
 MAX_AGE_SECONDS = 600
@@ -48,6 +51,68 @@ def fetch(account, run, access_token):
         validate_freshness(modified, dt.datetime.now(dt.timezone.utc))
         raw = response.read(MAX_BYTES + 1)
     return raw, modified
+
+
+def parse_relay(logs, account, run):
+    if not isinstance(logs, str) or len(logs.encode("utf-8")) > 65536:
+        raise ValueError("Execution log response exceeds limit")
+    matches = []
+    for line in logs.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        message = event.get("Log") if isinstance(event, dict) else None
+        if isinstance(message, str):
+            # Container Apps may prefix a complete CRI log record with "F ".
+            if message.startswith("F "):
+                message = message[2:]
+            if message.startswith("HQ_PLAN_V1 "):
+                matches.append(message)
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one private-Blob plan relay in this execution")
+    fields = matches[0].split()
+    if len(fields) != 4 or fields[1] != account or len(fields[3]) > 4 * ((MAX_BYTES + 2) // 3):
+        raise ValueError("Wrong storage account or invalid relay envelope")
+    try:
+        raw = base64.b64decode(fields[3], validate=True)
+        timestamp = dt.datetime.fromisoformat(fields[2])
+        if timestamp.tzinfo is None:
+            raise ValueError("Missing timezone")
+        modified = email.utils.format_datetime(timestamp.astimezone(dt.timezone.utc), usegmt=True)
+    except (ValueError, OverflowError, binascii.Error) as exc:
+        raise ValueError("Invalid relay encoding or blob timestamp") from exc
+    validate_freshness(modified, dt.datetime.now(dt.timezone.utc))
+    validate(raw, run)
+    return raw, modified
+
+
+def fetch_relay(account, run, subscription, group, job, execution):
+    if not re.fullmatch(r"[a-z0-9]{3,24}", account):
+        raise ValueError("Invalid storage account")
+    run_id(run)
+    for value in (group, job, execution):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._()-]{0,89}", value):
+            raise ValueError("Invalid explicit job execution target")
+    common = ("--subscription", subscription, "--resource-group", group,
+              "--name", job, "--execution", execution)
+    replicas = az("containerapp", "job", "replica", "list", *common)
+    if not isinstance(replicas, list) or len(replicas) != 1:
+        raise RuntimeError("Expected one fresh job replica; restart with a new run if it was cleaned up")
+    replica = replicas[0]["name"]
+    if not isinstance(replica, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,150}", replica):
+        raise ValueError("Invalid job replica name")
+    executable = shutil.which("az")
+    if not executable:
+        raise RuntimeError("Azure CLI is not installed")
+    result = subprocess.run(
+        [executable, "containerapp", "job", "logs", "show", *common, "--replica", replica,
+         "--container", "planner", "--tail", "20", "--follow", "false", "--format", "json",
+         "--only-show-errors"], capture_output=True, text=True, timeout=45, check=False,
+    )
+    if result.returncode:
+        raise RuntimeError("Exact execution log retrieval failed; check log permission and platform connectivity")
+    return parse_relay(result.stdout, account, run)
 
 
 def check_runner(runner, target, scenarios):
@@ -94,6 +159,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("subscription", "tenant", "principal", "storage-account", "run-id"):
         parser.add_argument("--" + arg, required=True)
+    parser.add_argument("--resource-group")
+    parser.add_argument("--job-name")
+    parser.add_argument("--execution")
     parser.add_argument("--target", default="http://127.0.0.1:8000")
     args = parser.parse_args()
     from tools import grinchbot
@@ -101,8 +169,14 @@ def main():
     target = check_runner(grinchbot, args.target, ())
     sub, tenant, principal = preflight(args.subscription, args.tenant, args.principal)
     run_id(args.run_id)
-    raw, modified = fetch(args.storage_account, args.run_id,
-                          token("https://storage.azure.com/", sub, tenant, principal))
+    relay_args = (args.resource_group, args.job_name, args.execution)
+    if any(relay_args):
+        if not all(relay_args):
+            raise ValueError("Relay needs --resource-group, --job-name and exact --execution together")
+        raw, modified = fetch_relay(args.storage_account, args.run_id, sub, *relay_args)
+    else:
+        raw, modified = fetch(args.storage_account, args.run_id,
+                              token("https://storage.azure.com/", sub, tenant, principal))
     preflight(sub, tenant, principal)
     review(raw, args.run_id, modified, target, grinchbot,
            lambda: preflight(sub, tenant, principal))
