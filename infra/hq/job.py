@@ -34,5 +34,8 @@ if __name__ == "__main__":
         main()
     except (AzureError, KeyError, ValueError, RuntimeError, OSError) as exc:
         # Do not log request details, tokens or exception payloads.
-        print("Plan generation failed:", type(exc).__name__, file=sys.stderr)
+        status = getattr(exc, "status_code", None)
+        code = str(getattr(exc, "error_code", "") or "")
+        safe_code = code if re.fullmatch(r"[A-Za-z0-9_]{1,80}", code) else ""
+        print(f"Plan generation failed: {type(exc).__name__} status={status} code={safe_code}", file=sys.stderr)
         sys.exit(1)

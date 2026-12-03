@@ -82,6 +82,10 @@ Azure Container Registry Tasks builds the image from the tightly scoped
 code and dependencies). This uploads that context to the explicitly selected
 registry; no workshop app source is included. Only proceed if that is approved.
 The image uses public Python base/dependencies, so network access is required.
+For a local Docker build behind a trusted package mirror, the Dockerfile accepts
+`--build-arg PIP_INDEX_URL=<mirror-simple-index-url>`. Build arguments can appear
+in image metadata: never put credentials or tokens in that URL. This override
+is not required for the Azure Container Registry Tasks command below.
 
 ```bash
 az acr build --subscription "$SUB" --registry "$ACR" \

@@ -76,9 +76,11 @@ def test_replay_stops_on_redirect():
     class RedirectServer(BaseHTTPRequestHandler):
         def do_POST(self):
             paths.append(self.path)
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
             self.send_response(303)
             self.send_header("Set-Cookie", "north_pole_session=synthetic")
             self.send_header("Location", "http://example.com/")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         def do_GET(self):
@@ -106,8 +108,10 @@ def test_replay_stops_on_redirect():
 def test_replay_rejects_oversized_response():
     class LargeResponseServer(BaseHTTPRequestHandler):
         def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
             self.send_response(303)
             self.send_header("Set-Cookie", "north_pole_session=synthetic")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         def do_GET(self):

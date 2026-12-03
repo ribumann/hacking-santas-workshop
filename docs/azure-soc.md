@@ -79,11 +79,11 @@ before consenting to export. The source must exist and is opened read-only.
 DB='<path-to-your-workshop.sqlite3>'
 python infra/soc/soc.py --subscription "$SUB" --tenant "$TENANT" \
   --principal "$PRINCIPAL" --resource-group "$RG" --dcr "$DCR" \
-  --workspace-id "$WSID" --db "$DB" --run-id baseline-1 --timeout 180
+  --workspace-id "$WSID" --db "$DB" --run-id baseline-1 --timeout 600
 # Save the printed batch UUID as the baseline batch.
 python infra/soc/soc.py --subscription "$SUB" --tenant "$TENANT" \
   --principal "$PRINCIPAL" --resource-group "$RG" --dcr "$DCR" \
-  --workspace-id "$WSID" --db "$DB" --run-id repaired-1 --timeout 180
+  --workspace-id "$WSID" --db "$DB" --run-id repaired-1 --timeout 600
 # Save the printed batch UUID as the repaired batch.
 ```
 
@@ -96,6 +96,8 @@ ID is sent unchanged, so **never use a name, email or other identifying value
 as a run ID**; use only the workshop's synthetic fixtures and identities.
 Review cloud access and retention before exporting. A unique batch ID lets
 polling confirm all rows from this upload with real KQL; a timeout is a failure.
+First ingestion into a newly created table can take several minutes; if polling
+times out, query the existing batch ID later rather than uploading it again.
 Individual calls have bounded timeouts. Re-exporting the same run creates a
 new batch; choose one baseline and one repaired batch in `infra/soc/hunt.kql`
 to avoid double counting and compare actual outcomes. The deliberate rejected

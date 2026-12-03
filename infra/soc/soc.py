@@ -99,7 +99,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("subscription", "tenant", "principal", "resource-group", "dcr", "workspace-id", "db", "run-id"):
         parser.add_argument("--" + arg, required=True)
-    parser.add_argument("--timeout", type=int, default=180, choices=range(30, 601), metavar="30..600")
+    parser.add_argument("--timeout", type=int, default=600, choices=range(30, 601), metavar="30..600")
     args = parser.parse_args()
     batch_id = str(uuid.uuid4())
     events = load_events(args.db, args.run_id, batch_id)

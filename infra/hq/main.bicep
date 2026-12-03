@@ -68,9 +68,7 @@ resource registryRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 resource environment 'Microsoft.App/managedEnvironments@2023-05-01' = {
   name: environmentName
   location: location
-  properties: {
-    appLogsConfiguration: { destination: 'none' }
-  }
+  properties: {}
 }
 resource job 'Microsoft.App/jobs@2023-05-01' = if (deployJob) {
   name: jobName

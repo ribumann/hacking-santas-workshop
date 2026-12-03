@@ -410,7 +410,7 @@ class InfrastructureTests(unittest.TestCase):
         self.assertFalse(storage["properties"]["allowSharedKeyAccess"])
         self.assertFalse(storage["properties"]["allowBlobPublicAccess"])
         self.assertFalse(registry["properties"]["adminUserEnabled"])
-        self.assertEqual(environment["properties"]["appLogsConfiguration"]["destination"], "none")
+        self.assertNotIn("appLogsConfiguration", environment["properties"])
         roles = [item for item in resources if item["type"] == "Microsoft.Authorization/roleAssignments"]
         self.assertEqual(len(roles), 2)
         self.assertTrue(any("blobServices/containers" in role["scope"] for role in roles))
