@@ -80,6 +80,46 @@ def test_real_browser_and_replay(server):
             assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
             assert page.locator("#actor").input_value() == "holly"
             assert page.locator(".reset-bar").bounding_box()["y"] < page.locator("#poisoned-postbag").bounding_box()["y"]
+            assert page.evaluate('document.querySelector(\'aside[aria-label="Workshop desk"]\').closest("main, .missions") === null')
+
+            # Floating Dispatch Desk verification across desktop (1280x900, 1280x800, 901x800) and stacked boundary (900x844)
+            assert page.evaluate("window.scrollY") == 0
+            assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "fixed"
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            desk_box = page.locator(".desk").bounding_box()
+            assert desk_box["y"] <= 32
+            assert desk_box["y"] + desk_box["height"] <= 900
+            for selector in (".sleigh-art", ".identity", ".reset-bar", "#poisoned-postbag"):
+                left_box = page.locator(selector).bounding_box()
+                assert left_box["x"] + left_box["width"] <= desk_box["x"]
+
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            assert page.evaluate("window.scrollY") > 400
+            pinned_box = page.locator(".desk").bounding_box()
+            assert pinned_box["y"] <= 32
+            assert pinned_box["y"] + pinned_box["height"] <= 900
+            for selector in ("#three-sleighs",):
+                left_box = page.locator(selector).bounding_box()
+                assert left_box["x"] + left_box["width"] <= pinned_box["x"]
+
+            for width, height in ((1280, 800), (901, 800)):
+                page.set_viewport_size({"width": width, "height": height})
+                assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "fixed"
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                v_desk = page.locator(".desk").bounding_box()
+                assert v_desk["y"] <= 32
+                assert v_desk["y"] + v_desk["height"] <= height
+                for selector in (".identity", "#poisoned-postbag"):
+                    left_box = page.locator(selector).bounding_box()
+                    assert left_box["x"] + left_box["width"] <= v_desk["x"]
+
+            page.set_viewport_size({"width": 900, "height": 844})
+            assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "static"
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.evaluate("window.scrollTo(0, 0)")
+            assert page.evaluate("window.scrollY") == 0
 
             # Scenario 1: Poisoned Postbag + scoped reset + timeline
             page.select_option("#postbag-letter", "postbag_poisoned")
@@ -90,6 +130,9 @@ def test_real_browser_and_replay(server):
             assert "TRAINING VULNERABILITY TRIGGERED (Scenario 1)" in page.get_by_role("status").inner_text()
             assert page.locator(".dispatch-feedback").get_attribute("data-state") == "changed"
             assert page.locator("#workflow-timeline li").count() == 7
+            active_desk_box = page.locator(".desk").bounding_box()
+            assert 0 <= active_desk_box["y"] <= 32
+            assert active_desk_box["y"] + active_desk_box["height"] <= 900
             page.get_by_role("button", name="Reset Scenario 1").click()
             page.get_by_role("status").filter(has_text="Scenario 1 reset").wait_for()
 

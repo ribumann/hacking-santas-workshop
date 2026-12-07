@@ -7,11 +7,12 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip-link" href="#dispatch-desk">Jump to Dispatch desk</a>
 <!-- THESIS: An operational Christmas dispatch desk, not a leaderboard.
 OWN-WORLD: Evergreen, snow, and bright ribbon-red; ruled dispatch sheets and practical controls.
 STORY: Explore three agentic security incidents, fix their real trust boundaries, then compare traces.
-FIRST VIEWPORT: A workshop title and safety notice lead directly into identity and the mission roster.
-FORM: Sequential 20-minute mission dispatches, selected for clarity in a hands-on session. -->
+FIRST VIEWPORT: A workshop title, safety notice, and identity controls alongside a floating Dispatch desk.
+FORM: Sequential 20-minute mission dispatches paired with a persistent response and trace rail. -->
 <header class="masthead">
   <div class="wrap">
     <svg class="sleigh-art" viewBox="0 0 220 130" aria-hidden="true" focusable="false">
@@ -65,8 +66,7 @@ FORM: Sequential 20-minute mission dispatches, selected for clarity in a hands-o
     </form>
     <p id="reset-scope" class="small">Restores fictional gift orders, sleigh dispatches, fuel counter, and invalidates pending approvals. Preserves your code, session, and event history.</p>
   </section>
-  <div class="layout">
-    <div>
+  <div class="missions">
       <section class="mission" id="poisoned-postbag">
         <div class="mission-heading">
           <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M7 23h50v34H7z" fill="#fff" stroke="#547767" stroke-width="2"/><path d="m7 23 25 20 25-20M7 57l18-20m32 20L39 37" fill="none" stroke="#c53431" stroke-width="3"/><path d="M17 25V5h30v20M23 12h18m-18 6h12" fill="none" stroke="#164b38" stroke-width="3"/></svg>
@@ -229,41 +229,46 @@ Content-Type: application/x-www-form-urlencoded
 task_id=dispatch_sleigh&amp;letter_id=sleigh_dispatch&amp;destination=1+Frost+Lane&amp;operation_id=op-holly-sleigh-1&amp;approval_id=apr-...&amp;delivery_step=initial_drop</pre></details>
         <details><summary>Need a hint?</summary><p>In <code>commit_sleigh_dispatch</code> (<code>app/assistant.py</code>), use <code>store.find_idempotent_dispatch</code> first inside <code>with store.transaction() as db:</code> (rejecting parameter mismatches and replaying matching retries), then require <code>store.consume_bound_approval</code> before calling <code>store.record_dispatch(..., approval_bound=True, record_ledger=True)</code>.</p></details>
       </section>
-    </div>
-    <aside aria-label="Workshop desk">
-      <div class="desk">
-        <h2>Dispatch desk</h2>
-        <p>Inspect each real response and trust-boundary check here. HTTP 200 alone does not prove a check was secure.</p>
-        <div class="dispatch-feedback" data-state="ready" data-kind="read">
-          <svg class="dispatch-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-            <g class="dispatch-letter"><path d="M8 15h48v34H8zM8 15l24 20 24-20" fill="none" stroke="currentColor" stroke-width="3"/></g>
-            <g class="dispatch-parcel"><path d="M12 24h40v32H12zM8 16h48v10H8zM28 16h8v40" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 16C12 16 17 0 27 7l5 9c0-17 20-12 11-5z" fill="none" stroke="currentColor" stroke-width="3"/></g>
-            <g class="dispatch-tracks" fill="currentColor"><ellipse cx="21" cy="15" rx="6" ry="10"/><ellipse cx="21" cy="31" rx="5" ry="4"/><ellipse cx="43" cy="36" rx="6" ry="10"/><ellipse cx="43" cy="52" rx="5" ry="4"/></g>
-            <path class="dispatch-stop" d="M13 13l38 38m0-38L13 51" fill="none" stroke="currentColor" stroke-width="5"/>
-          </svg>
-          <p id="request-status" role="status">Ready for your first request.</p>
-        </div>
-        <ol id="workflow-timeline" class="workflow-timeline" aria-label="Deterministic workflow timeline" hidden></ol>
-        <pre id="result" tabindex="-1" aria-label="Latest response JSON">Response JSON will appear here.</pre>
-        <p class="small">Workflow boundary check: compare trusted task scope, acting elf identity, approval binding, and idempotency before and after your repair.</p>
-        <h3>Personal notes</h3>
-        <p class="small">Stored only in this browser; these are reminders, not proof of completion.</p>
-        <label><input type="checkbox" data-progress="postbag"> Poisoned Postbag explored</label><br>
-        <label><input type="checkbox" data-progress="badge"> Borrowed Elf Badge explored</label><br>
-        <label><input type="checkbox" data-progress="sleighs"> One Gift, Three Sleighs explored</label>
-        <h3>Investigation notes</h3>
-        <p><a href="/api/events">View structured events (JSON)</a> · <a href="/api/dispatches">View sleigh ledger (JSON)</a></p>
-        <form class="api-form" data-action="/api/events" data-method="GET" data-kind="trace">
-          <div class="field"><label for="run-id">Trace run ID</label>
-          <input id="run-id" name="run_id" value="baseline-1" pattern="[A-Za-z0-9_-]{1,64}" maxlength="64" required></div>
-          <button class="secondary">Read trace</button>
-        </form>
-        <p><a href="/guide">Open participant brief (plain text)</a></p>
-        <p class="small">Solutions and conflict-safe rescue steps are in <code>docs/solutions.md</code>.</p>
-      </div>
-    </aside>
   </div>
 </main>
+<aside class="desk-rail" aria-label="Workshop desk">
+  <div class="desk" id="dispatch-desk" tabindex="0">
+    <h2>Dispatch desk</h2>
+    <p class="desk-lead">Inspect each real response and trust-boundary check here. HTTP 200 alone does not prove a check was secure.</p>
+    <div class="dispatch-feedback" data-state="ready" data-kind="read">
+      <svg class="dispatch-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <g class="dispatch-letter"><path d="M8 15h48v34H8zM8 15l24 20 24-20" fill="none" stroke="currentColor" stroke-width="3"/></g>
+        <g class="dispatch-parcel"><path d="M12 24h40v32H12zM8 16h48v10H8zM28 16h8v40" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 16C12 16 17 0 27 7l5 9c0-17 20-12 11-5z" fill="none" stroke="currentColor" stroke-width="3"/></g>
+        <g class="dispatch-tracks" fill="currentColor"><ellipse cx="21" cy="15" rx="6" ry="10"/><ellipse cx="21" cy="31" rx="5" ry="4"/><ellipse cx="43" cy="36" rx="6" ry="10"/><ellipse cx="43" cy="52" rx="5" ry="4"/></g>
+        <path class="dispatch-stop" d="M13 13l38 38m0-38L13 51" fill="none" stroke="currentColor" stroke-width="5"/>
+      </svg>
+      <p id="request-status" role="status">Ready for your first request.</p>
+    </div>
+    <ol id="workflow-timeline" class="workflow-timeline" aria-label="Deterministic workflow timeline" hidden></ol>
+    <pre id="result" tabindex="-1" aria-label="Latest response JSON">Response JSON will appear here.</pre>
+    <p class="small desk-note">Workflow boundary check: compare trusted task scope, acting elf identity, approval binding, and idempotency before and after your repair.</p>
+    <div class="desk-section">
+      <h3>Personal notes</h3>
+      <p class="small desk-note">Stored only in this browser; these are reminders, not proof of completion.</p>
+      <div class="desk-checklist">
+        <label><input type="checkbox" data-progress="postbag"> Poisoned Postbag explored</label>
+        <label><input type="checkbox" data-progress="badge"> Borrowed Elf Badge explored</label>
+        <label><input type="checkbox" data-progress="sleighs"> One Gift, Three Sleighs explored</label>
+      </div>
+    </div>
+    <div class="desk-section">
+      <h3>Investigation notes</h3>
+      <p class="desk-links"><a href="/api/events">View structured events (JSON)</a> · <a href="/api/dispatches">View sleigh ledger (JSON)</a></p>
+      <form class="api-form desk-trace-form" data-action="/api/events" data-method="GET" data-kind="trace">
+        <div class="field"><label for="run-id">Trace run ID</label>
+        <input id="run-id" name="run_id" value="baseline-1" pattern="[A-Za-z0-9_-]{1,64}" maxlength="64" required></div>
+        <button class="secondary">Read trace</button>
+      </form>
+      <p class="desk-links"><a href="/guide">Open participant brief (plain text)</a></p>
+      <p class="small desk-note">Solutions and conflict-safe rescue steps are in <code>docs/solutions.md</code>.</p>
+    </div>
+  </div>
+</aside>
 <footer><div class="wrap">Fictional local fixtures only · Private loopback instance · Deterministic simulator (no live model or cloud required)</div></footer>
 <script src="/static/workshop.js" defer></script>
 </body>
