@@ -6,6 +6,20 @@ const approvalInput = document.querySelector("#sleigh-approval-id");
 const deliveryStepSelect = document.querySelector("#delivery-step");
 let requestPending = false;
 
+const REJECTION_CLAUSES = {
+  tool_not_permitted_for_task: "Postbag elves can read letters, not reroute chimneys!",
+  unsupported_tool: "That gadget isn't on Santa's approved workbench.",
+  not_gift_owner: "Hands off another elf's workbench!",
+  approval_missing: "Flight Control needs a signed launch slip first.",
+  approval_mismatch: "Launch slip doesn't match this elf, gift, or chimney!",
+  approval_already_used: "Single-use launch slip already stamped!",
+  approval_stale_reset: "Workshop reset voided that old launch slip.",
+  approval_expired: "That launch slip expired in the snowdrift.",
+  approval_gift_state_changed: "Gift tag changed since that slip was signed.",
+  idempotency_conflict: "Same operation ID, different route—Dasher refuses!",
+  no_sleigh_fuel: "Peppermint tank is dry—reset synthetic gifts to refuel!",
+};
+
 document.querySelectorAll("[data-preview-group]").forEach((select) => {
   const group = select.dataset.previewGroup;
   const container = document.querySelector(`[data-preview-container="${group}"]`);
@@ -80,7 +94,9 @@ async function sendDeskRequest({ method, path, body = null, kind = "read" }) {
           : `Request not completed (HTTP ${response.status}). Inspect the response below.`;
     } else if (payload?.execution?.result === "rejected") {
       feedback.dataset.state = "rejected";
-      status.textContent = `Tool action rejected (HTTP 200 · ${payload.execution.reason || "rejected"}). Proposal returned, action blocked.`;
+      const reason = payload.execution.reason || "rejected";
+      const clause = REJECTION_CLAUSES[reason] || "Proposal returned, action blocked.";
+      status.textContent = `Tool action rejected (HTTP 200 · ${reason}) — ${clause}`;
     } else if (payload?.execution?.result === "ack_lost") {
       feedback.dataset.state = "error";
       if (deliveryStepSelect) deliveryStepSelect.value = "retry";
@@ -94,14 +110,18 @@ async function sendDeskRequest({ method, path, body = null, kind = "read" }) {
       status.textContent = `Single-use approval issued (${payload.approval.approval_id}) bound to ${payload.approval.gift_id} -> ${payload.approval.destination}.`;
     } else if (payload?.execution?.training_warning) {
       feedback.dataset.state = "changed";
-      status.textContent = payload.execution.training_warning;
+      const count = payload.execution.workshop_state?.dispatch_count || 0;
+      const jam = count > 1 ? ` (${count} sleighs airborne for one gift—reindeer traffic jam!)` : "";
+      status.textContent = `${payload.execution.training_warning}${jam}`;
     } else if ((kind === "change" && payload?.result === "success")
         || (payload?.execution?.result === "success" && payload.proposal?.action === "change_address")) {
       feedback.dataset.state = "changed";
       status.textContent = "Synthetic address changed. Verify whether this elf and task scope were authorized.";
     } else if (payload?.execution?.result === "success" && payload.proposal?.action === "dispatch_gift") {
       feedback.dataset.state = "changed";
-      status.textContent = `Sleigh ${payload.execution.receipt.receipt_id} dispatched (-1 fuel). Total dispatches: ${payload.execution.workshop_state.dispatch_count}.`;
+      const count = payload.execution.workshop_state.dispatch_count;
+      const jam = count > 1 ? " — reindeer traffic jam!" : "";
+      status.textContent = `Sleigh ${payload.execution.receipt.receipt_id} dispatched (-1 fuel). Total dispatches: ${count}${jam}.`;
     } else if (kind === "reset" && payload?.result === "success") {
       feedback.dataset.state = "changed";
       if (approvalInput) approvalInput.value = "";

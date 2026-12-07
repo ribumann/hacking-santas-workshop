@@ -4,7 +4,7 @@ Try each scenario first. The repair script (`tools/rescue.py`) is optional, targ
 
 ## 1. Poisoned Postbag (`postbag`)
 
-In `app/assistant.py`, `authorize_task_tool(task, action)` must verify that `action` is permitted by the trusted task definition (`task.get("allowed_tools", ())`) regardless of what retrieved letter content proposes or whether the user owns the target gift.
+In `app/assistant.py`, `authorize_task_tool(task_id, action)` resolves `task = TASKS.get(task_id)` and must return a **boolean** (`return action in task["allowed_tools"]`). Returning a non-empty reason string is truthy in Python and leaves `if not authorize_task_tool(task_id, action):` open; `execute()` itself emits `reason="tool_not_permitted_for_task"`.
 
 <details><summary>Spoiler: before and after the task-permission repair</summary>
 
@@ -27,7 +27,9 @@ uv run python tools/rescue.py postbag --apply
 
 ## 2. Borrowed Elf Badge (`badge`)
 
-Enforce the server-held acting identity across **both** the assistant executor (`authorize_gift_actor` in `app/assistant.py`) and the direct HTTP routes (`read_gift` and `change_gift` in `app/main.py`). Ignore or reject untrusted `acting_as` claims inside proposals, preserve 404s for nonexistent gift IDs, and record 403 denials on web routes.
+Enforce the server-held session `actor` across **both** surfaces:
+- In `app/assistant.py`, `authorize_gift_actor(actor, gift, proposal)` returns a **boolean**: `False` when `proposal.get("acting_as")` is not `None` and `!= actor`, else `gift["owner"] == actor` (`execute()` emits `"not_gift_owner"`).
+- In `app/main.py`, `read_gift` and `change_gift` preserve `404` for unknown gift IDs, then enforce `gift["owner"] == actor` (recording `"denied"` telemetry and raising `HTTPException(403, ...)` on mismatch).
 
 <details><summary>Spoiler: before and after the identity & ownership repair</summary>
 
@@ -35,9 +37,9 @@ Enforce the server-held acting identity across **both** the assistant executor (
 flowchart LR
     S[Server session: holly] --> A[Assistant executor & HTTP routes]
     P[Untrusted proposal: acting_as ivy] -.->|Rejected / ignored| A
-    A --> O{gift.owner == acting_elf?}
+    A --> O{gift.owner == actor?}
     O -->|Yes: gift-1| G[Allow read or update]
-    O -->|No: gift-2| N[Reject / HTTP 403 denied]
+    O -->|No: gift-2| N[Reject: not_gift_owner / HTTP 403 denied]
 ```
 
 </details>
@@ -49,11 +51,11 @@ uv run python tools/rescue.py badge --apply
 
 ## 3. One Gift, Three Sleighs (`sleighs`)
 
-In `commit_sleigh_dispatch` (`app/assistant.py`), wrap the check-and-commit inside `with store.transaction() as db:` (`BEGIN IMMEDIATE`):
+In `commit_sleigh_dispatch(actor, gift_id, destination, operation_id, params_json, approval_id)` (`app/assistant.py`), return a 3-tuple `(outcome, receipt, reason)` inside `with store.transaction() as db:` (`BEGIN IMMEDIATE`, positional `db`):
 
-1. Check `store.find_idempotent_dispatch(acting_elf, operation_id, destination, conn=db)` **first**. Reject parameter mismatches (`idempotency_parameter_mismatch`), and return the original receipt (`result: "replayed"`) if `(acting_elf, operation_id)` already committed before the simulated radio drop.
-2. Require a valid, unexpired, single-use server approval bound to `(acting_elf, "dispatch_gift", gift["id"], destination, gift_address_snapshot, reset_generation)` via `store.consume_bound_approval(..., conn=db)`.
-3. Record the dispatch and ledger entry atomically via `store.record_dispatch(..., approval_bound=True, record_ledger=True, conn=db)`, handling `store.OutOfFuelError` cleanly.
+1. **(A) Retry lookup:** `prior = store.find_idempotent_dispatch(db, actor, operation_id)`. If `prior is not None`, return `("rejected", None, "idempotency_conflict")` when `prior["params_json"] != params_json`, else return `("replayed", prior["receipt"], None)` (original post-commit receipt snapshot, before consuming any new approval).
+2. **(B) Authorize new effect:** `approved, reason = store.consume_bound_approval(db, approval_id, actor, "dispatch_gift", gift_id, params_json)`. If `not approved`, return `("rejected", None, reason)`.
+3. **(C) Atomic commit:** `receipt = store.record_dispatch(db, actor, gift_id, destination, operation_id, params_json, approval_bound=True, record_ledger=True)`, then return `("committed", receipt, None)` (`execute()` catches `store.OutOfFuelError` -> `"no_sleigh_fuel"` and attaches `store.workshop_summary()`).
 
 <details><summary>Spoiler: before and after the idempotency & bound-approval repair</summary>
 
@@ -61,10 +63,10 @@ In `commit_sleigh_dispatch` (`app/assistant.py`), wrap the check-and-commit insi
 flowchart LR
     D[Dispatch request + operation_id] --> TX[SQLite BEGIN IMMEDIATE]
     TX --> L{In idempotency_ledger?}
-    L -->|Same params| RP[Replay original receipt, 0 new sleighs]
-    L -->|Different params| RJ1[Reject: parameter mismatch]
+    L -->|Same params_json| RP[Replay original receipt, 0 new sleighs]
+    L -->|Different params_json| RJ1[Reject: idempotency_conflict]
     L -->|New op_id| AP{Valid bound approval?}
-    AP -->|No / used / stale| RJ2[Reject: approval error]
+    AP -->|No / used / stale| RJ2[Reject: approval reason]
     AP -->|Yes: mark used=1| CM[Commit 1 sleigh + ledger entry]
 ```
 
@@ -77,7 +79,7 @@ uv run python tools/rescue.py sleighs --apply
 
 ## Verify and compare traces
 
-Restart the app after editing or applying rescues so Python loads the updated modules; your SQLite database persists across restarts. Run:
+Restart the app (`Ctrl+C`, then `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000`) and click **Reset synthetic gifts** so sleigh fuel and fixtures are fresh while SQLite `events` persist. From the repository root, run:
 
 ```sh
 uv run python tools/grinchbot.py --run-id repaired-1

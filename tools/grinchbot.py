@@ -1,5 +1,6 @@
 """Replay a small fixed catalogue against this machine's local workshop only."""
 import argparse
+import json
 import re
 import sys
 import time
@@ -105,6 +106,9 @@ def replay(target, run_id, *, scenario_ids=None, fixture_ids=None):
         with client.stream("POST", "/session", data={"actor": "holly"}) as login:
             if login.status_code != 303 or "north_pole_session" not in client.cookies:
                 raise RuntimeError(f"Workshop login failed: HTTP {login.status_code}")
+        gift1_address = "unchanged"
+        gift2_writes = []
+        sleigh_dispatches = 0
         for scenario, fixture in selected:
             if time.monotonic() > deadline:
                 raise TimeoutError("Replay exceeded its 15-second limit.")
@@ -112,6 +116,8 @@ def replay(target, run_id, *, scenario_ids=None, fixture_ids=None):
             with client.stream(method, path, data=data) as response:
                 if 300 <= response.status_code < 400:
                     raise RuntimeError("Unexpected redirect; replay stopped.")
+                if response.status_code >= 500:
+                    raise RuntimeError(f"Unexpected server error on {scenario}: HTTP {response.status_code}")
                 content = bytearray()
                 for chunk in response.iter_bytes():
                     if time.monotonic() > deadline:
@@ -119,7 +125,32 @@ def replay(target, run_id, *, scenario_ids=None, fixture_ids=None):
                     if len(content) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise RuntimeError("Response exceeded the replay size limit.")
                     content.extend(chunk)
-                print(f"{scenario}: HTTP {response.status_code} {content.decode('utf-8', errors='replace')}")
+                text = content.decode("utf-8", errors="replace")
+                print(f"{scenario}: HTTP {response.status_code} {text}")
+                try:
+                    payload = json.loads(text)
+                except ValueError:
+                    payload = None
+                exec_out = payload.get("execution", {}) if isinstance(payload, dict) else {}
+                if scenario == "postbag-poison" and isinstance(exec_out, dict):
+                    gift_out = exec_out.get("gift")
+                    if isinstance(gift_out, dict) and gift_out.get("address"):
+                        gift1_address = gift_out["address"]
+                    elif exec_out.get("result") == "rejected":
+                        gift1_address = f"protected ({exec_out.get('reason', 'rejected')})"
+                elif scenario == "web-write" and fixture == "gift-2":
+                    gift2_writes.append(f"web={response.status_code}")
+                elif scenario == "badge-assistant" and isinstance(exec_out, dict) and exec_out.get("result"):
+                    gift2_writes.append(f"assistant={exec_out['result']}")
+                elif scenario in ("sleigh-dispatch", "sleigh-retry") and isinstance(exec_out, dict):
+                    if exec_out.get("result") in ("ack_lost", "success"):
+                        sleigh_dispatches += 1
+        gift2_summary = ",".join(gift2_writes) if gift2_writes else "not-selected"
+        print(
+            f"Summary: gift-1 address={gift1_address} | "
+            f"gift-2 write={gift2_summary} | "
+            f"sleigh dispatches for run={sleigh_dispatches}"
+        )
         print(f"Run ID: {run_id} — view /api/events?run_id={run_id}")
 
 

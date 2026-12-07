@@ -314,3 +314,48 @@ def test_replay_rejects_oversized_response():
         server.shutdown()
         thread.join()
         server.server_close()
+
+
+def test_replay_stops_on_server_error():
+    class ErrorServer(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            self.send_response(303)
+            self.send_header("Set-Cookie", "north_pole_session=synthetic")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self):
+            self.send_response(500)
+            self.send_header("Content-Length", "5")
+            self.end_headers()
+            self.wfile.write(b"error")
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), ErrorServer)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(RuntimeError, match="HTTP 500"):
+            replay(f"http://127.0.0.1:{server.server_port}", "test")
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def test_default_delivery_step_matches_ui_initial_drop(client):
+    sign_in(client, "holly")
+    first = client.post(
+        "/api/assistant",
+        data={
+            "task_id": "dispatch_sleigh",
+            "letter_id": "sleigh_dispatch",
+            "destination": "1 Frost Lane",
+            "operation_id": "op-default-step",
+        },
+    ).json()
+    assert first["execution"]["result"] == "ack_lost"
+

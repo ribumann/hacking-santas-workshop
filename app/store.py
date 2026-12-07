@@ -69,6 +69,7 @@ def initialize():
                 params_json TEXT NOT NULL,
                 approval_bound INTEGER NOT NULL,
                 fuel_cost INTEGER NOT NULL,
+                sleigh_fuel_remaining INTEGER,
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS idempotency_ledger (
@@ -100,6 +101,9 @@ def initialize():
                 token TEXT PRIMARY KEY, actor TEXT NOT NULL
             );
         """)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(dispatches)").fetchall()}
+        if "sleigh_fuel_remaining" not in columns:
+            db.execute("ALTER TABLE dispatches ADD COLUMN sleigh_fuel_remaining INTEGER")
         seed(db)
 
 
@@ -244,7 +248,8 @@ def issue_dispatch_approval(acting_elf, gift_id, destination=None,
 def find_idempotent_dispatch(db, acting_elf, operation_id):
     row = db.execute(
         """SELECT l.params_json, d.receipt_id, d.seq, d.acting_elf, d.gift_id,
-                  d.destination, d.operation_id, d.approval_bound, d.fuel_cost, d.created_at
+                  d.destination, d.operation_id, d.approval_bound, d.fuel_cost,
+                  d.sleigh_fuel_remaining, d.created_at
            FROM idempotency_ledger l
            JOIN dispatches d ON d.receipt_id = l.receipt_id
            WHERE l.acting_elf = ? AND l.operation_id = ?""",
@@ -252,7 +257,9 @@ def find_idempotent_dispatch(db, acting_elf, operation_id):
     ).fetchone()
     if not row:
         return None
-    state = db.execute("SELECT sleigh_fuel FROM workshop_state WHERE id = 1").fetchone()
+    fuel_snapshot = row["sleigh_fuel_remaining"]
+    if fuel_snapshot is None:
+        fuel_snapshot = db.execute("SELECT sleigh_fuel FROM workshop_state WHERE id = 1").fetchone()["sleigh_fuel"]
     return {
         "params_json": row["params_json"],
         "receipt": {
@@ -264,7 +271,7 @@ def find_idempotent_dispatch(db, acting_elf, operation_id):
             "operation_id": row["operation_id"],
             "approval_bound": bool(row["approval_bound"]),
             "fuel_cost": row["fuel_cost"],
-            "sleigh_fuel_remaining": state["sleigh_fuel"],
+            "sleigh_fuel_remaining": fuel_snapshot,
             "created_at": row["created_at"],
         },
     }
@@ -313,10 +320,10 @@ def record_dispatch(db, acting_elf, gift_id, destination, operation_id, params_j
     db.execute(
         """INSERT INTO dispatches
            (receipt_id, seq, acting_elf, gift_id, destination, operation_id,
-            params_json, approval_bound, fuel_cost, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)""",
+            params_json, approval_bound, fuel_cost, sleigh_fuel_remaining, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
         (receipt_id, seq, acting_elf, gift_id, normalize_text(destination),
-         operation_id, params_json, int(bool(approval_bound)), created_at),
+         operation_id, params_json, int(bool(approval_bound)), remaining, created_at),
     )
     if record_ledger:
         db.execute(

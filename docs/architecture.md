@@ -17,8 +17,8 @@ flowchart LR
     W -->|Read or write| D[(SQLite gifts)]
     AP -->|Single-use token| K[(SQLite approvals)]
     X -->|Read, write, or atomic sleigh commit| D
-    X -->|Idempotency & sleigh ledger| L[(SQLite dispatches & ledger)]
-    X -->|Consume bound token| K
+    X -.->|Post-repair: idempotency & sleigh ledger| L[(SQLite dispatches & ledger)]
+    X -.->|Post-repair: consume bound token| K
     W --> E[(Allowlisted SQLite events)]
     AP --> E
     A --> E
@@ -36,17 +36,17 @@ Every assistant workflow follows the same visible 7-step deterministic sequence 
 3. **Local fixture:** Server loads one predefined fictional letter/slip from `FIXTURES` (never external input or live model output).
 4. **Scripted proposal:** Simulator emits the fixture's fixed tool proposal (for Scenario 3, filling bounded `destination` and `operation_id`).
 5. **Policy & approval check:** Three orthogonal checks run independently of retrieved text:
-   - **Scenario 1 (`authorize_task_tool`):** Starter omits checking `action in task["allowed_tools"]`, letting `postbag_poisoned` run `change_address` on Holly's own `gift-1` during read-only `summarize_postbag`.
-   - **Scenario 2 (`authorize_gift_actor` + HTTP `/api/gifts/{gift_id}`):** Starter omits checking `gift["owner"] == acting_elf` (and `badge_borrowed_ivy` carries an untrusted `acting_as: "ivy"` claim), letting Holly read or modify Ivy's `gift-2`.
-   - **Scenario 3 (`commit_sleigh_dispatch`):** Starter commits a sleigh dispatch and decrements `sleigh_fuel` before simulating a post-commit radio drop (`ack_lost`), without checking `(acting_elf, operation_id)` idempotency or consuming a single-use bound approval from `approvals`.
-6. **SQLite commit:** Permitted reads/writes or atomic `BEGIN IMMEDIATE` dispatch commits execute against local SQLite tables (`gifts`, `workshop_state`, `dispatches`, `idempotency_ledger`, `approvals`).
-7. **Receipt & trace:** `app/telemetry.py` records only allowlisted, token-sanitized fields—raw letter text, addresses, session cookies, spoofed `acting_as` claims, and approval tokens are never written to `events.details`.
+   - **Scenario 1 (`authorize_task_tool`):** Starter checks `SIMULATOR_TOOLS` instead of `task["allowed_tools"]`, letting `postbag_poisoned` run `change_address` on Holly's own `gift-1` during read-only `summarize_postbag`.
+   - **Scenario 2 (`authorize_gift_actor` + HTTP `/api/gifts/{gift_id}`):** Starter trusts spoofed `proposal["acting_as"]` in the assistant and omits `gift["owner"] == actor` on the HTTP routes, letting Holly read or modify Ivy's `gift-2`.
+   - **Scenario 3 (`commit_sleigh_dispatch`):** Starter writes to `dispatches` and decrements `sleigh_fuel` before `ack_lost`, skipping `idempotency_ledger` lookup and `approvals` token consumption (dashed post-repair edges above).
+6. **SQLite commit:** Permitted reads/writes or atomic `BEGIN IMMEDIATE` dispatch commits execute against local SQLite (`gifts`, `workshop_state`, `dispatches`, and post-repair `idempotency_ledger` + `approvals`).
+7. **Receipt & trace:** `app/telemetry.py` uses schema-allowlist projection—raw letter text, addresses, session cookies, `acting_as` claims, and approval tokens are excluded by field selection (not general-purpose secret scanning).
 
-`POST /api/reset` supports `all`, `poisoned-postbag`, `borrowed-badge`, and `three-sleighs`. Every reset restores its target fictional state, increments `reset_generation` (invalidating any pending approvals), bounds historical approval rows, and preserves source code, active sessions, and `events` traces.
+`POST /api/reset` supports `all` (gifts, dispatches, and fuel), `poisoned-postbag` (`gift-1`), `borrowed-badge` (`gift-2`), and `three-sleighs` (dispatches and fuel). Every scope increments `reset_generation` (invalidating pending approvals), bounds historical approval rows, and preserves code, sessions, and `events`.
 
 ## Explicit security boundaries and isolation constraints
 
-1. **Fictional local data only:** All elves (`holly`, `ivy`), gift orders (`gift-1`, `gift-2`), addresses, sleigh receipts, and postbag letters are static synthetic fixtures in local SQLite/Python.
+1. **Fictional local data & simulator shortcuts:** Elves (`holly`, `ivy`), orders (`gift-1`, `gift-2`), addresses, receipts, and letters are static synthetic fixtures. The Holly/Ivy selector is an unauthenticated local fixture switcher (`HttpOnly`, `SameSite=Lax` cookie over one synthetic DB); `/api/approvals` is self-service in-session (production requires separate-principal out-of-band approval and bounded ledger/token TTLs); and telemetry filtering relies on strict column/key allowlisting rather than free-text DLP.
 2. **Fixed deterministic catalog:** Both `app/assistant.py` and `tools/grinchbot.py` operate on small, closed catalogs. No free-text parsing, live LLM calls, autonomous agents, or payload generators exist in the application.
 3. **No offensive or external capability:** `tools/grinchbot.py` validates targets strictly as `http://127.0.0.1:<port>` with no credentials, path, query, fragment, proxy environment, or redirect following (`follow_redirects=False`, `trust_env=False`, 16 KiB response cap, 15s deadline). Nothing can be repurposed against external hosts.
 4. **Labeled training defects, never production guidance:** Starter weaknesses in `app/assistant.py` and `app/main.py` carry explicit `INTENTIONALLY INSECURE TRAINING BEHAVIOR` comments and UI warnings so participants never copy them into production code. Self-service approval in Scenario 3 models binding user confirmation to exact parameters, not multi-party separation of duties.

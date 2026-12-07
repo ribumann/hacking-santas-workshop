@@ -40,20 +40,20 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 In the Ports view, verify port 8000 is **Private** before opening it in the browser. The dev container requests private visibility, but the actual port setting must be verified; if privacy cannot be verified, stop and use the local fallback. Do not make the port public.
 
-**Local fallback:** install the prerequisites above, run the same commands from the repository root, and open `http://127.0.0.1:8000`. Leave the server running. In another terminal, before editing, record the baseline:
+**Local fallback:** install the prerequisites above, run the same commands **from the repository root** (`./workshop.sqlite3`, or `WORKSHOP_DB`), and open `http://127.0.0.1:8000`. Leave the server running. In a second terminal at the repository root, capture the baseline before editing code:
 
 ```sh
 uv run python tools/grinchbot.py --run-id baseline-1
 ```
 
-Keep the output and run ID, then start the [missions](docs/missions.md). GrinchBot uses its own Holly session without changing your browser's signed-in elf. Its default run sends seven fixed loopback requests exercising all three scenarios: cross-owner web read and write (`gift-2`), Poisoned Postbag (`gift-1`), Borrowed Elf Badge (`gift-2`), initial sleigh dispatch with post-commit radio drop (`gift-1`), retry dispatch (`gift-1`), and an unsupported sleigh tool. It only accepts an explicit `http://127.0.0.1:<port>` target and refuses redirects. If you started the server on a different local port, pass `--target` for the baseline and, **after completing the repairs**, the verification:
+Then click **Reset synthetic gifts** in the browser so fixtures and sleigh fuel start clean while `baseline-1` stays preserved in SQLite, and open the [missions](docs/missions.md). GrinchBot uses its own Holly session without changing your browser's signed-in elf. Its default run sends seven fixed loopback requests exercising all three scenarios: cross-owner web read and write (`gift-2`), Poisoned Postbag (`gift-1`), Borrowed Elf Badge (`gift-2`), initial sleigh dispatch with post-commit radio drop (`gift-1`), retry dispatch (`gift-1`), and an unsupported sleigh tool. It defaults to `http://127.0.0.1:8000`, accepts only an explicit `http://127.0.0.1:<port>` target, and refuses redirects. After completing the repairs and restarting the server, click **Reset synthetic gifts** and run:
 
 ```sh
-uv run python tools/grinchbot.py --target http://127.0.0.1:8001 --run-id baseline-1
-uv run python tools/check_fixes.py --target http://127.0.0.1:8001
+uv run python tools/grinchbot.py --run-id repaired-1
+uv run python tools/check_fixes.py
 ```
 
-The in-page controls automatically use the current app origin. Use a new run ID for each replay, such as `repaired-1` after repairs. A trace is the actual allowlisted event history, grouped by run ID; use **Read trace** at the Dispatch desk or open the JSON links. Page controls record under `manual`. Restart the server after code edits. Both the top-level **Reset synthetic gifts** button and each scenario's reset button restore fictional state (gift addresses, sleigh dispatches, fuel counter, and pending approvals) **without** reverting code or erasing event history. If you missed the baseline, mark it missing rather than reverting repairs. The browser checkboxes are personal reminders, not proof of success.
+Pass `--target http://127.0.0.1:<port>` to both scripts only if you chose a local port other than `8000`. The in-page controls use the current app origin; page actions record under `manual`. Stop (`Ctrl+C`) and restart the server after code edits—there is no auto-reload. Top-level **Reset synthetic gifts** restores both gifts, clears sleigh dispatches, refills fuel (`12`), and bumps `reset_generation`; per-scenario resets scope to `gift-1`, `gift-2`, or the sleigh ledger while invalidating pending approvals and keeping code and event history intact. If you missed the baseline, mark it missing rather than reverting repairs. Browser checkboxes are personal reminders, not proof of success.
 
 ## Optional Azure modules
 

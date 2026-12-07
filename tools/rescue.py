@@ -94,22 +94,24 @@ def main():
     planned = []
     for relative, edits in REPAIRS[args.mission]:
         path = ROOT / relative
-        original = path.read_text(encoding="utf-8")
+        raw = path.read_bytes().decode("utf-8")
+        eol = "\r\n" if "\r\n" in raw else "\n"
+        original = raw.replace("\r\n", "\n")
         updated = original
         for before, after in edits:
             if updated.count(before) != 1:
                 parser.exit(1, f"Conflict in {relative}; no file changed. Compare with docs/solutions.md and merge manually.\n")
             updated = updated.replace(before, after, 1)
-        planned.append((relative, path, original, updated))
+        planned.append((relative, path, original, updated, eol))
     targets = ", ".join(relative for relative, *_ in planned)
     if not args.apply:
         print(f"Safe to apply {args.mission} repair to {targets}; add --apply to write.")
         return
-    for _relative, path, original, _updated in planned:
-        if path.read_text(encoding="utf-8") != original:
+    for _relative, path, original, _updated, _eol in planned:
+        if path.read_bytes().decode("utf-8").replace("\r\n", "\n") != original:
             parser.exit(1, "File changed during check; no file changed.\n")
-    for _relative, path, _original, updated in planned:
-        path.write_text(updated, encoding="utf-8")
+    for _relative, path, _original, updated, eol in planned:
+        path.write_text(updated, encoding="utf-8", newline=eol)
     print(f"Applied {args.mission} repair to {targets}.")
 
 

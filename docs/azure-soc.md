@@ -139,8 +139,11 @@ and investigate discrepancies in Logs. The script does not silently deduplicate.
 Open the **selected workspace** in Azure Portal > Logs and paste
 [`hunt.kql`](../infra/soc/hunt.kql), replacing both placeholders with those
 actual batch UUIDs. Use a time range containing the **original event times**,
-not only ingestion time; older preserved baselines may need a custom range.
-You can also query from the same signed-in CLI:
+not only ingestion time: Azure Monitor Logs Ingestion API only accepts
+`TimeGenerated` within its recent backdate window (typically ~2 days before
+upload) and `SantaWorkshop_CL` retains rows for 30 days, so upload preserved
+baselines promptly and widen the Portal time picker if `baseline-1` was captured
+earlier. You can also query from the same signed-in CLI:
 
 ```powershell
 $kql = (Get-Content .\infra\soc\hunt.kql -Raw).Replace('<baseline-batch-uuid>', $baselineBatch).Replace('<repaired-batch-uuid>', $repairedBatch)
