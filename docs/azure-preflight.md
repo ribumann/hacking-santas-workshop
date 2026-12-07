@@ -1,8 +1,8 @@
 # Optional Module 0: deploy and preflight
 
-**Purpose:** prepare a cloud sandbox you control, understand its trust boundaries,
+**Purpose:** prepare a cloud sandbox you control, understand its [trust boundaries](architecture.md#optional-participant-cloud-isolation),
 and discover permission/policy/network blockers before they consume workshop time.
-This module is optional pre-work for modules 4/5, not a prerequisite for scenarios
+This module is optional pre-work for Modules 4/5, not a prerequisite for Scenarios
 1–3. The two-hour agenda and its 60-minute core remain unchanged. Full extensions
 are self-paced afterward; the final 10 minutes (`110–120 min`) can instead replace the demo with
 one preflighted HQ review or already-ingested KQL query, not both complete labs.
@@ -182,7 +182,9 @@ limit**. Check current [Azure prices](https://azure.microsoft.com/pricing/)
 and your approved resource-level budget before deploying. No Sentinel/Defender
 paid plans, trials, subscription governance changes or secrets are required.
 
-If blocked, finish modules 1-3 and compare their preserved local JSON. An
+If blocked, finish Scenarios 1–3, compare their preserved local JSON, and review
+the [layered control gates](security-learning.md#layered-agentic-control-gates)
+and [cloud isolation model](architecture.md#optional-participant-cloud-isolation). An
 authorized facilitator may demonstrate their own cloud resources; observation
 is not equivalent to personally completing a cloud checkpoint.
 

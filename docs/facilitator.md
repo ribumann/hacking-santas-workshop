@@ -41,6 +41,14 @@ Avoid claiming deterministic simulator outcomes prove how a live LLM behaves und
 
 Use the [learning guide](security-learning.md#the-time-capsule-wish-list) for a 10-minute conversation. Present the fictional capture, then ask which data will still be sensitive years from now, which cryptographic component establishes the session key, and whether a securely delivered letter can authorize a gift change. The key distinction: better transport protection addresses confidentiality in transit, not tool authorization. This is a thought experiment: no commands, live cryptographic demonstration, or app changes.
 
+### Optional Azure bridge (`110–120 min`)
+
+Whether closing with a 10-minute architectural walkthrough ([layered control gates](security-learning.md#layered-agentic-control-gates)) or running **one** preflighted checkpoint, connect the three local repairs to the cloud boundaries in two or three crisp points:
+
+- **Cloud plan preview ≠ local execution authority ([Module 4](azure-grinch-hq.md)):** A no-ingress Azure Container Apps job writes a deterministic v2 plan (`web-read`, `web-write`, `postbag-poison`, `badge-assistant`, or `sleigh-dispatch`) to private Blob and relays it via execution logs, but typing `approve <uuid>` in `preview.py` only lets local GrinchBot send one loopback request. Scenarios 1–2 still reject/deny unauthorized writes and `gift-2` access, and Scenario 3 still rejects `sleigh-dispatch` (`approval_missing`) because CLI preview approval is not an in-app parameter-bound `approval_id`.
+- **Privacy-filtered telemetry ≠ automatic detection ([Module 5](azure-soc.md)):** `infra/soc/soc.py` exports only allowlisted event columns (`TimeGenerated`, `BatchId`, `RunId`, `Actor`, `Surface`, `Action`, `Target`, `Result`) through a direct DCR—stripping `details`, letters, addresses, and tokens—so `hunt.kql` can diff the 12-row `baseline-1` and `repaired-1` batches without leaking payload data or pretending ingestion equals a Sentinel/Defender alert.
+- **No hidden live-provisioning dependency:** Full Azure deployment and first-table ingestion latency belong in optional [Module 0](azure-preflight.md) pre-work or self-paced follow-up, so the 60-minute core workshop remains local and deterministic.
+
 ## Access and completion limitations
 
 Codespaces privacy must be checked in a real Codespace. Human pacing, accessibility and facilitation require a live rehearsal; automated tests do not establish that the schedule fits participants. Azure extensions are optional, require explicit resource targets and permissions, incur costs, and are not necessary for the workshop.
