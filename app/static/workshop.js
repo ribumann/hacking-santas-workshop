@@ -143,7 +143,7 @@ document.querySelectorAll("form").forEach((form) => {
       requestPending = false;
       buttons.forEach((button) => { button.disabled = false; });
       result.removeAttribute("aria-busy");
-      if (window.matchMedia("(max-width: 760px)").matches) result.focus();
+      if (window.matchMedia("(max-width: 900px)").matches) result.focus();
     }
   });
 });
