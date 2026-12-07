@@ -9,8 +9,9 @@
 | 25–45 | Mission 1: web authorization |
 | 45–65 | Mission 2: assistant executor |
 | 65–85 | Mission 3: audit and hunt |
-| 85–105 | Group debrief: trust boundaries and baseline versus repaired evidence |
-| 105–120 | Optional Azure discussion/demo and close |
+| 85–100 | Group debrief: trust boundaries and baseline versus repaired evidence |
+| 100–110 | The Time-Capsule Wish List (discussion only) |
+| 110–120 | Optional Azure discussion/demo and close |
 
 This allocates exactly **60 minutes of active exploration**. No mandatory Azure provisioning occurs in that hour. Facilitator demonstrates private Codespace port visibility, or local loopback if not available. Participants operate individual instances; screen-sharing pairs remain separate. Verify all synthetic content and remind participants not to use real credentials, make public ports, or attack other targets.
 
@@ -25,6 +26,10 @@ Ask participants to show observed requests and outcomes, not a progress checkbox
 ## Debrief
 
 Compare a successful baseline unauthorized write and assistant action with denied/rejected repaired events using run ID, actor, target and surface. Ask why the web fix alone cannot secure an independent tool executor, why proposals are not execution events, and what is missing if rejections are not logged. Avoid claiming simulator results generalize to a live model.
+
+### The Time-Capsule Wish List
+
+Use the [learning guide](security-learning.md#the-time-capsule-wish-list) for a 10-minute conversation. Present the fictional capture, then ask which data will still be sensitive years from now, which cryptographic component establishes the session key, and whether a securely delivered letter can authorize a gift change. The key distinction: better transport protection addresses confidentiality in transit, not tool authorization. This is a thought experiment: no commands, live cryptographic demonstration, or app changes.
 
 ## Access and completion limitations
 
@@ -42,8 +47,8 @@ Modules 4/5 are **not facilitator-only**. The earlier demonstration route was
 a scheduling choice. Invite each participant to choose either, both or neither
 and complete [Module 0 pre-work](azure-preflight.md) before the timed workshop.
 The original two-hour agenda above and 60-minute core remain honest: full cloud
-modules are self-paced afterward. Alternatively replace the final 15-minute
-demo/discussion with **one** ready HQ preview or already-ingested KQL query.
+modules are self-paced afterward. Alternatively use the final 10-minute
+slot for **one** ready HQ preview or already-ingested KQL query and close.
 Do not require extra unexplained mandatory time or promise Azure latency fits.
 
 For participants with their own authorized deployment rights, use new dedicated

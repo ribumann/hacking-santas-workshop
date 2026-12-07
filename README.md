@@ -9,7 +9,7 @@ Welcome to a two-hour, synthetic security workshop for cloud solution architects
 1. **Start here:** follow the setup below, use **Start as Holly** in the app and preserve a baseline before changing code. A returning browser keeps its previous elf session; if it shows Ivy, use **Return to Holly**.
 2. **Explore:** follow the [participant missions](docs/missions.md) in order. Each has graduated hints and an optional lab-scoped Copilot prompt. The app's buttons show responses in the Dispatch desk; its event link opens JSON.
 3. **Stuck?** Open hints first, then [spoiler solutions and conflict-safe rescue](docs/solutions.md). After repairing and restarting, follow the mission brief's independent verification.
-4. **Debrief:** use the [system diagrams](docs/architecture.md) and [security learning guide](docs/security-learning.md). Facilitators use the [runbook](docs/facilitator.md).
+4. **Debrief:** use the [system diagrams](docs/architecture.md) and [security learning guide](docs/security-learning.md). Discuss [The Time-Capsule Wish List](docs/security-learning.md#the-time-capsule-wish-list) for an informational introduction to post-quantum cryptography. Facilitators use the [runbook](docs/facilitator.md).
 5. **Extend, optionally:** each participant can do [Module 0: Azure preparation](docs/azure-preflight.md), [Module 4: Grinch HQ](docs/azure-grinch-hq.md) and [Module 5: North Pole SOC](docs/azure-soc.md). They are hands-on, not operator-only.
 
 Work individually, or pair by screen-sharing while **each person keeps a separate private instance**. Never share credentials, cookies, Codespace access or ports. You need a browser, a terminal, an editor, and basic HTTP/Python familiarity; Copilot is optional. A local installation needs Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
@@ -23,8 +23,9 @@ Work individually, or pair by screen-sharing while **each person keeps a separat
 | 25–45 min | Mission 1: The Great Gift Swap |
 | 45–65 min | Mission 2: Letter from the Grinch |
 | 65–85 min | Mission 3: Sleigh Tracks in Snow |
-| 85–105 min | Debrief and compare evidence |
-| 105–120 min | Optional Azure discussion/demo and close |
+| 85–100 min | Debrief and compare evidence |
+| 100–110 min | The Time-Capsule Wish List (discussion only) |
+| 110–120 min | Optional Azure discussion/demo and close |
 
 The three missions are exactly **60 minutes of active exploration**; setup, debrief and optional Azure are outside that hour. This is a facilitation plan, not a measured human rehearsal.
 
