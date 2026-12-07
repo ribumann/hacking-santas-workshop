@@ -54,9 +54,32 @@ def test_real_browser_and_replay(server):
         browser = playwright.chromium.launch(headless=True, executable_path=playwright.chromium.executable_path)
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 900})
-            page.goto(server)
+            home_resp = page.goto(server)
+            assert home_resp.headers.get("cache-control") == "no-cache"
+            html_content = page.content()
+            assert "/static/style.css?v=" in html_content
+            assert "/static/workshop.js?v=" in html_content
+            for asset_url in (f"{server}/static/style.css", f"{server}/static/workshop.js"):
+                asset_resp = page.request.get(asset_url)
+                assert asset_resp.status == 200
+                assert asset_resp.headers.get("cache-control") == "no-cache"
+
             assert page.get_by_role("button", name="Start as Holly").is_visible()
             assert not page.context.cookies()
+            assert page.locator("#dispatch-desk").get_attribute("tabindex") == "-1"
+            page.keyboard.press("Tab")
+            assert page.locator(".skip-link").is_visible()
+            page.keyboard.press("Enter")
+            assert page.evaluate("document.activeElement?.id") == "dispatch-desk"
+
+            # Unsigned-in JSON convenience link stays in workspace and shows clear status banner
+            page.get_by_role("link", name="View structured events (JSON)").click()
+            page.get_by_role("status").filter(has_text="Sign in as an elf before sending requests").wait_for()
+            assert page.url.split("#")[0].rstrip("/") == server.rstrip("/")
+            assert "HTTP 401" in page.locator("#result").inner_text()
+            page.locator(".desk-lead").click()
+            assert not page.evaluate("document.querySelector('#dispatch-desk').matches(':focus-visible')")
+
             page.locator("#poisoned-postbag summary").first.click()
             assert page.locator("#poisoned-postbag pre").first.is_visible()
             page.locator("#borrowed-badge summary").first.click()
@@ -69,6 +92,8 @@ def test_real_browser_and_replay(server):
             page.get_by_role("button", name="Start as Holly").click()
             assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
             assert page.locator("#actor").input_value() == "holly"
+            session_cookies = [c for c in page.context.cookies() if c["name"] == "north_pole_session"]
+            assert len(session_cookies) == 1 and session_cookies[0]["sameSite"] == "Lax"
             page.select_option("#actor", "ivy")
             page.get_by_role("button", name="Switch elf session").click()
             assert page.locator("#identity-title").inner_text() == "Signed in as Ivy"
@@ -76,46 +101,36 @@ def test_real_browser_and_replay(server):
             assert page.locator("#actor").input_value() == "ivy"
             assert "gift-2" in page.locator(".identity").inner_text()
             page.get_by_role("button", name="Return to Holly").click()
+            page.locator("#identity-title").filter(has_text="Signed in as Holly").wait_for()
             page.reload()
             assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
             assert page.locator("#actor").input_value() == "holly"
             assert page.locator(".reset-bar").bounding_box()["y"] < page.locator("#poisoned-postbag").bounding_box()["y"]
             assert page.evaluate('document.querySelector(\'aside[aria-label="Workshop desk"]\').closest("main, .missions") === null')
 
-            # Floating Dispatch Desk verification across desktop (1280x900, 1280x800, 901x800) and stacked boundary (900x844)
-            assert page.evaluate("window.scrollY") == 0
-            assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "fixed"
-            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            desk_box = page.locator(".desk").bounding_box()
-            assert desk_box["y"] <= 32
-            assert desk_box["y"] + desk_box["height"] <= 900
-            for selector in (".sleigh-art", ".identity", ".reset-bar", "#poisoned-postbag"):
-                left_box = page.locator(selector).bounding_box()
-                assert left_box["x"] + left_box["width"] <= desk_box["x"]
-
-            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            assert page.evaluate("window.scrollY") > 400
-            pinned_box = page.locator(".desk").bounding_box()
-            assert pinned_box["y"] <= 32
-            assert pinned_box["y"] + pinned_box["height"] <= 900
-            for selector in ("#three-sleighs",):
-                left_box = page.locator(selector).bounding_box()
-                assert left_box["x"] + left_box["width"] <= pinned_box["x"]
-
-            for width, height in ((1280, 800), (901, 800)):
+            # Sticky 2-column Dispatch Desk across full desktop and split-screen Edge viewports
+            for width, height in ((1280, 900), (1280, 800), (820, 850), (720, 850)):
                 page.set_viewport_size({"width": width, "height": height})
-                assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "fixed"
+                page.evaluate("window.scrollTo(0, 0)")
+                assert page.evaluate("window.scrollY") == 0
+                assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "sticky"
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-                v_desk = page.locator(".desk").bounding_box()
-                assert v_desk["y"] <= 32
-                assert v_desk["y"] + v_desk["height"] <= height
-                for selector in (".identity", "#poisoned-postbag"):
+                desk_box = page.locator(".desk").bounding_box()
+                assert 0 <= desk_box["y"] <= 32
+                assert desk_box["y"] + desk_box["height"] <= height
+                for selector in (".sleigh-art", ".identity", ".reset-bar", "#poisoned-postbag"):
                     left_box = page.locator(selector).bounding_box()
-                    assert left_box["x"] + left_box["width"] <= v_desk["x"]
+                    assert left_box["x"] + left_box["width"] <= desk_box["x"]
 
-            page.set_viewport_size({"width": 900, "height": 844})
-            assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "static"
-            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                assert page.evaluate("window.scrollY") > 400
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                pinned_box = page.locator(".desk").bounding_box()
+                assert 0 <= pinned_box["y"] <= 32
+                assert pinned_box["y"] + pinned_box["height"] <= height
+                for selector in ("#poisoned-postbag", "#three-sleighs", "footer"):
+                    left_box = page.locator(selector).bounding_box()
+                    assert left_box["x"] + left_box["width"] <= pinned_box["x"]
 
             page.set_viewport_size({"width": 1280, "height": 900})
             page.evaluate("window.scrollTo(0, 0)")
@@ -169,7 +184,17 @@ def test_real_browser_and_replay(server):
             page.get_by_label("Poisoned Postbag explored").check()
             page.reload()
             assert page.get_by_label("Poisoned Postbag explored").is_checked()
+            page.get_by_role("link", name="View sleigh ledger (JSON)").click()
+            page.get_by_role("status").filter(has_text="Sleigh ledger:").wait_for()
+            assert '"dispatch_count": 0' in page.locator("#result").inner_text()
+
             page.set_viewport_size({"width": 390, "height": 844})
+            page.evaluate("window.scrollTo(0, 0)")
+            assert page.evaluate("getComputedStyle(document.querySelector('.desk-rail')).position") == "static"
+            mobile_desk = page.locator(".desk").bounding_box()
+            mobile_mission = page.locator("#poisoned-postbag").bounding_box()
+            assert mobile_desk["y"] < mobile_mission["y"]
+            assert mobile_desk["y"] + mobile_desk["height"] <= mobile_mission["y"]
             page.locator("#poisoned-postbag summary").first.click()
             page.locator("#borrowed-badge summary").first.click()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
