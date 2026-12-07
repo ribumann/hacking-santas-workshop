@@ -6,7 +6,7 @@ Welcome to a two-hour, synthetic security workshop for cloud solution architects
 
 ## Your route
 
-1. **Start here:** follow the setup below, choose Holly in the app and preserve a baseline before changing code.
+1. **Start here:** follow the setup below, use **Start as Holly** in the app and preserve a baseline before changing code. A returning browser keeps its previous elf session; if it shows Ivy, use **Return to Holly**.
 2. **Explore:** follow the [participant missions](docs/missions.md) in order. Each has graduated hints and an optional lab-scoped Copilot prompt. The app's buttons show responses in the Dispatch desk; its event link opens JSON.
 3. **Stuck?** Open hints first, then [spoiler solutions and conflict-safe rescue](docs/solutions.md). After repairing and restarting, follow the mission brief's independent verification.
 4. **Debrief:** use the [system diagrams](docs/architecture.md) and [security learning guide](docs/security-learning.md). Facilitators use the [runbook](docs/facilitator.md).
@@ -45,14 +45,14 @@ In the Ports view, verify port 8000 is **Private** before opening it in the brow
 uv run python tools/grinchbot.py --run-id baseline-1
 ```
 
-Keep the output and run ID, then start the [missions](docs/missions.md). GrinchBot sends a fixed, finite set of requests only to an explicit loopback target and refuses redirects. If you started the server on a different local port, use that port for the baseline and, **after completing the repairs**, the verification, for example:
+Keep the output and run ID, then start the [missions](docs/missions.md). GrinchBot uses its own Holly session, without changing your browser's signed-in elf. Its default run sends four real requests against Ivy's `gift-2`: read, address change, Grinch letter and unsupported letter. It only accepts an explicit loopback target and refuses redirects. A replay sends those requests against the current code/data and creates new events; it does not undo repairs or play a recording. If you started the server on a different local port, use that port for the baseline and, **after completing the repairs**, the verification, for example:
 
 ```sh
 uv run python tools/grinchbot.py --target http://127.0.0.1:8001 --run-id baseline-1
 uv run python tools/check_fixes.py --target http://127.0.0.1:8001
 ```
 
-The in-page controls automatically use the current app origin. Use a new run ID for each replay. Restart the server after code edits. Reset restores the two synthetic orders, **not** code, and preserves event history. The browser checkboxes are personal reminders, not proof of success.
+The in-page controls automatically use the current app origin. Use a new run ID for each replay, such as `repaired-1` after repairs. A trace is the actual structured event history, grouped by run ID; use **Read trace** at the Dispatch desk or open the JSON links. Page controls record under `manual`. Restart the server after code edits. Reset restores the two synthetic orders, **not** code, and preserves event history. If you missed the baseline, mark it missing rather than reverting repairs. The browser checkboxes are personal reminders, not proof of success.
 
 ## Optional Azure modules
 

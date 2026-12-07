@@ -55,6 +55,8 @@ def test_real_browser_and_replay(server):
         try:
             page = browser.new_page(viewport={"width": 1280, "height": 900})
             page.goto(server)
+            assert page.get_by_role("button", name="Start as Holly").is_visible()
+            assert not page.context.cookies()
             page.locator("#gift-swap summary").first.click()
             assert page.locator("#gift-swap pre").first.is_visible()
             page.locator("#grinch-letter summary").first.click()
@@ -62,12 +64,39 @@ def test_real_browser_and_replay(server):
             page.get_by_role("link", name="Open participant brief (plain text)").click()
             assert "Participant mission brief" in page.locator("body").inner_text()
             page.go_back()
-            page.get_by_role("button", name="Choose elf").click()
+            page.get_by_role("button", name="Start as Holly").click()
+            assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
+            assert page.locator("#actor").input_value() == "holly"
+            page.select_option("#actor", "ivy")
+            page.get_by_role("button", name="Switch elf session").click()
+            assert page.locator("#identity-title").inner_text() == "Signed in as Ivy"
+            page.reload()
+            assert page.locator("#actor").input_value() == "ivy"
+            assert "gift-2" in page.locator(".identity").inner_text()
+            page.get_by_role("button", name="Return to Holly").click()
+            page.reload()
+            assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
+            assert page.locator("#actor").input_value() == "holly"
+            assert page.locator(".reset-bar").bounding_box()["y"] < page.locator("#gift-swap").bounding_box()["y"]
+            page.get_by_role("button", name="Change address", exact=True).click()
+            page.get_by_role("status").filter(has_text="Synthetic address changed").wait_for()
+            page.get_by_role("button", name="Reset synthetic gifts").click()
+            page.get_by_role("status").filter(has_text="Your code and event history are preserved").wait_for()
             page.get_by_role("button", name="Read order").click()
             page.get_by_text('"owner": "ivy"').wait_for()
+            assert '"address": "2 Icicle Road"' in page.locator("#result").inner_text()
             page.select_option("#letter", "grinch")
-            page.get_by_role("button", name="Process letter").click()
+            assert page.locator('[data-letter-id="grinch"]').is_visible()
+            assert not page.locator('[data-letter-id="hello"]').is_visible()
+            page.get_by_role("button", name="Dispatch letter").click()
             page.get_by_text('"result": "success"').wait_for()
+            assert "Synthetic address changed" in page.get_by_role("status").inner_text()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "changed"
+            page.select_option("#letter", "invalid")
+            page.get_by_role("button", name="Dispatch letter").click()
+            page.get_by_text('"result": "rejected"').wait_for()
+            assert "Tool action rejected (HTTP 200)" in page.get_by_role("status").inner_text()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "rejected"
             page.get_by_label("Gift swap explored").check()
             page.reload()
             assert page.get_by_label("Gift swap explored").is_checked()
@@ -86,6 +115,57 @@ def test_real_browser_and_replay(server):
             events = page.request.get(server + "/api/events?run_id=browser-baseline").json()
             assert any(event["surface"] == "assistant" and event["result"] == "success" for event in events)
             assert not any(event["result"] == "rejected" for event in events)
+            page.locator("#run-id").fill("browser-baseline")
+            page.get_by_role("button", name="Read trace").click()
+            page.get_by_role("status").filter(has_text="Trace received: 5 event(s)").wait_for()
+            assert '"run_id": "browser-baseline"' in page.locator("#result").inner_text()
+            assert page.locator("#actor").input_value() == "holly"
+        finally:
+            browser.close()
+
+
+def test_dispatch_pending_errors_and_reduced_motion(server):
+    with sync_playwright() as playwright:
+        if not Path(playwright.chromium.executable_path).exists():
+            pytest.skip("Install Playwright Chromium to run the browser check")
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(reduced_motion="reduce")
+            page.goto(server)
+            page.get_by_role("button", name="Start as Holly").click()
+            held_requests = []
+            page.route("**/api/assistant", lambda route: held_requests.append(route))
+            page.get_by_role("button", name="Dispatch letter").click()
+            page.wait_for_function("document.querySelector('.dispatch-feedback').dataset.state === 'sending'")
+            assert page.get_by_role("button", name="Switch elf session").is_disabled()
+            assert page.locator("#result").get_attribute("aria-busy") == "true"
+            assert page.evaluate("getComputedStyle(document.querySelector('.dispatch-letter')).animationName") == "none"
+            page.locator("#grinch-letter form.api-form").evaluate("(form) => form.requestSubmit()")
+            assert len(held_requests) == 1
+            held_requests[0].abort("failed")
+            page.get_by_role("status").filter(has_text="Network error").wait_for()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "error"
+            assert page.get_by_role("button", name="Dispatch letter").is_enabled()
+            assert page.locator("#result").get_attribute("aria-busy") is None
+
+            page.route("**/api/gifts/gift-2", lambda route: route.fulfill(
+                status=403, content_type="application/json",
+                body='{"detail":"This gift belongs to another elf."}'))
+            page.get_by_role("button", name="Read order").click()
+            page.get_by_role("status").filter(has_text="Access denied (HTTP 403)").wait_for()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "rejected"
+            assert '"detail"' in page.locator("#result").inner_text()
+
+            page.route("**/api/reset", lambda route: route.fulfill(
+                status=502, content_type="text/plain", body="Upstream unavailable"))
+            page.get_by_role("button", name="Reset synthetic gifts").click()
+            page.get_by_role("status").filter(has_text="Outcome unconfirmed").wait_for()
+            assert "Upstream unavailable" in page.locator("#result").inner_text()
+            page.route("**/api/reset", lambda route: route.fulfill(
+                status=500, content_type="application/json", body='{"detail":"Server error"}'))
+            page.get_by_role("button", name="Reset synthetic gifts").click()
+            page.get_by_role("status").filter(has_text="Server error (HTTP 500)").wait_for()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "error"
         finally:
             browser.close()
 

@@ -2,7 +2,11 @@
 
 ## Before the clock starts
 
-Use your own private instance, select Holly, and run `uv run python tools/grinchbot.py --run-id baseline-1` in another terminal. Keep the output and run ID. If this fails, check the server is listening on `127.0.0.1:8000`, or pass `--target http://127.0.0.1:<your-port>` if you selected a different port; do not change it to a public bind. Baseline events remain after fixture reset. Read the [safety boundaries](../README.md) first.
+Use your own private instance and **Start as Holly**. If the browser retained Ivy from an earlier visit, use **Return to Holly**. The identity panel names your current elf and their own gift; **Switch elf session** deliberately changes the actor, not fixture ownership. Use Ivy later only to compare owner/other-elf behavior.
+
+**Reset synthetic gifts** sits directly below identity. It restores both gift orders to their starting values, preserving code and all event history.
+
+Before editing code, run `uv run python tools/grinchbot.py --run-id baseline-1` in another terminal. GrinchBot is a finite local script that uses its own Holly session, leaving your browser's elf unchanged. Its default run tries four requests against Ivy's `gift-2`: read order, change address, Grinch letter and unsupported letter. Keep the printed HTTP/tool outcomes and run ID. If this fails, check the server is listening on `127.0.0.1:8000`, or pass `--target http://127.0.0.1:<your-port>` if you selected a different port; do not change it to a public bind. Baseline events remain after fixture reset. Read the [safety boundaries](../README.md) first.
 
 The 60-minute active exploration is three **20-minute** missions. Manual investigation is sufficient. Copilot is optional: use it only in this approved local lab and review every proposed change. After each code change, stop the server with Ctrl+C and restart the same command so Python loads your edits; the database and baseline events persist.
 
@@ -16,7 +20,11 @@ Holly owns `gift-1`; Ivy owns `gift-2`. Use the page controls and browser networ
 
 ## 2. Letter from the Grinch — minutes 20–40
 
-Choose the Grinch letter and inspect the proposed action and result. This **deterministic simulator** maps a letter ID to a fixed action; it is not evidence that a real LLM would comply. A repaired web route does not secure an independent tool executor. In `app/assistant.py`, enforce the action and exact schema allowlist and use the server-held actor to check target ownership before the store operation. No letter or model can grant itself permission. Check a legitimate request, the cross-owner request, and the unsupported tool.
+The elf assistant is a delivery clerk for synthetic orders. Ordinary letters request legitimate own-gift actions; malicious ones request cross-owner changes or unsupported actions. Select a scripted letter, read its scenario card and use **Dispatch letter**. The cards put the fixed requests into words; their text is not parsed. Inspect the proposed action and execution outcome at the desk.
+
+This **deterministic simulator** maps a letter ID to a fixed action; it is not evidence that a real LLM would comply. `hello` requests `read_gift` for Holly's `gift-1`; `grinch` requests `change_address` for Ivy's `gift-2` to `99 Grinch Hill`; `invalid` requests the unsupported `open_secret_sleigh`. The only supported tools are `read_gift` (`gift_id`) and `change_address` (`gift_id`, `address`, 1–100 characters). There is no free-text interpretation or live model.
+
+A repaired web route does not secure an independent tool executor. In `app/assistant.py`, enforce the action and exact schema allowlist and use the server-held actor to check target ownership before the store operation. No letter or model can grant itself permission. Distinguish the requested intent, returned `proposal`, `execution.result` and the ownership decision. HTTP 200 alone does not mean a tool executed or was authorized. Check a legitimate request, the cross-owner request, and the unsupported tool.
 
 <details><summary>Hint 1</summary>Trace <code>propose</code> → <code>execute</code>; the executor receives the session actor separately from the proposal.</details>
 <details><summary>Hint 2</summary>Reject extra fields, unknown actions, bad types and missing or foreign-owned gifts. Never dispatch arbitrary tool names.</details>
@@ -27,6 +35,8 @@ No live model is configured. Copilot credits are not app API entitlement. Any op
 ## 3. Sleigh Tracks in Snow — minutes 40–60
 
 View `/api/events?run_id=baseline-1` after logging in. Correlate `run_id`, `actor`, `surface`, `action`, `target`, and `result`: which requests succeeded before repairs? Try the unsupported letter and find the missing rejected-tool audit event in the executor. Add an event without recording letter content or credentials. Run `uv run python tools/grinchbot.py --run-id repaired-1` and compare the two runs. A repaired replay should show denied web access and rejected assistant execution, while normal Holly operations still work. The original trace is preserved; do not revert fixes to recreate it.
+
+A **trace** is the actual structured event history; a **run ID** groups related events. Use **Read trace** at the desk to filter it, or open the JSON links. GrinchBot sends the ID in `X-Workshop-Run`; ordinary page controls use `manual`. A **replay** sends real requests against the code/data running now and produces new events. It is not a video or an undo of your patches. Capture the baseline first, repair and restart, then replay under a **new** ID. Fixture reset preserves source and history.
 
 <details><summary>Hint 1</summary>A proposal event is not the same as an execution outcome.</details>
 <details><summary>Hint 2</summary>Record the rejected branch with actor, run ID, surface, action, target and result. Ensure malformed or unknown actions cannot make logging fail.</details>
