@@ -29,7 +29,7 @@ main { padding-top: 2rem; }
 .time { background: #b42425; color: white; font-size: .75rem; font-weight: 800; white-space: nowrap; padding: .3rem .5rem; }
 form { display: flex; gap: .55rem; flex-wrap: wrap; align-items: end; }
 .api-form { padding: .6rem 0; }
-.field { display: flex; flex-direction: column; gap: .3rem; max-width: 100%; }
+.field { display: flex; flex-direction: column; gap: .3rem; max-width: 100%; min-width: 0; }
 label { font-weight: 650; }
 input, select, button { font: inherit; border: 1px solid #547767; border-radius: 2px; padding: .55rem .7rem; }
 input, select { background: white; color: #17352b; min-width: 0; }
@@ -58,8 +58,18 @@ dd { margin: .3rem 0 1rem; }
 .dispatch-feedback p { margin: .7rem 0; }
 .dispatch-mark { flex: 0 0 44px; width: 44px; height: 54px; overflow: visible; }
 .dispatch-mark g, .dispatch-stop { display: none; }
+.scenario-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .4rem; }
+.workflow-timeline { list-style: none; padding: .6rem .8rem; margin: .8rem 0; background: #fffcf3; border: 1px solid #9db8a2; font-size: .86rem; overflow-wrap: anywhere; }
+.workflow-timeline li { padding: .2rem 0; border-bottom: 1px dotted #bdcebf; }
+.workflow-timeline li:last-child { border-bottom: 0; }
+.workflow-timeline [data-status="vulnerable_bypass"],
+.workflow-timeline [data-status="blocked"],
+.workflow-timeline [data-status="simulated_error"] { color: #852021; }
 [data-kind="letter"] .dispatch-letter,
+[data-kind="dispatch"] .dispatch-tracks,
+[data-kind="ledger"] .dispatch-tracks,
 [data-kind="trace"] .dispatch-tracks,
+[data-kind="approve"] .dispatch-parcel,
 [data-kind="read"] .dispatch-parcel,
 [data-kind="change"] .dispatch-parcel,
 [data-kind="reset"] .dispatch-parcel { display: block; }
@@ -76,4 +86,4 @@ dd { margin: .3rem 0 1rem; }
 }
 a { color: #174e38; }
 footer { background: #123d30; color: #fff; margin-top: 3rem; padding: 1.4rem 0; }
-@media (max-width: 760px) { .layout { display: flex; flex-direction: column; } .layout aside { order: -1; width: 100%; } .identity { display: block; } .identity form { margin-top: 1rem; } .desk { position: static; margin-top: 1rem; } }
+@media (max-width: 760px) { .layout { display: flex; flex-direction: column; } .layout > * { width: 100%; min-width: 0; } .layout aside { order: -1; } .identity { display: block; } .identity form { margin-top: 1rem; } .desk { position: static; margin-top: 1rem; } }

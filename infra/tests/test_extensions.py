@@ -43,10 +43,14 @@ class PlanTests(unittest.TestCase):
         self.assertIn(selected["scenario_ids"][0], plan.SCENARIOS)
         self.assertIn(selected["fixture_ids"][0], plan.FIXTURES)
         self.assertEqual(plan.validate(encoded(selected), RUN), selected)
-        runs = [str(uuid.UUID(int=i, version=4)) for i in range(1, 100)]
-        assistant_plans = [plan.select(run) for run in runs if plan.select(run)["scenario_ids"] == ["assistant-letter"]]
-        self.assertTrue(assistant_plans)
-        self.assertTrue(all(item["fixture_ids"] == ["gift-2"] for item in assistant_plans))
+        runs = [str(uuid.UUID(int=i, version=4)) for i in range(1, 200)]
+        postbag_plans = [plan.select(run) for run in runs if plan.select(run)["scenario_ids"] == ["postbag-poison"]]
+        badge_plans = [plan.select(run) for run in runs if plan.select(run)["scenario_ids"] == ["badge-assistant"]]
+        sleigh_plans = [plan.select(run) for run in runs if plan.select(run)["scenario_ids"] == ["sleigh-dispatch"]]
+        self.assertTrue(postbag_plans and badge_plans and sleigh_plans)
+        self.assertTrue(all(item["fixture_ids"] == ["gift-1"] for item in postbag_plans))
+        self.assertTrue(all(item["fixture_ids"] == ["gift-2"] for item in badge_plans))
+        self.assertTrue(all(item["fixture_ids"] == ["gift-1"] for item in sleigh_plans))
 
     def test_invalid_inputs_fail_closed(self):
         original = plan.select(RUN)

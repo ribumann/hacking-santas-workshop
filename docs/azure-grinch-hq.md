@@ -173,11 +173,14 @@ to manufacture a successful unauthorized cloud replay. Module 5 compares the
 preserved original core baseline, not a synthetic reconstruction.
 
 After local approval, the bridge
-calls `tools/grinchbot.py` with exactly one catalog scenario and one fixture.
-Web scenarios use the selected fixed gift; the fixed Grinch letter always uses
-`gift-2`. The runner creates a local Holly session and sends only predefined
-requests; it refuses off-catalog combinations and redirects. A normal GrinchBot
-replay with no selection still runs the original four-scenario sequence.
+calls `tools/grinchbot.py` with exactly one catalog scenario (`web-read`,
+`web-write`, `postbag-poison`, `badge-assistant`, or `sleigh-dispatch`) and one
+valid fixture (`gift-1` or `gift-2`). Web scenarios use the deterministic gift
+selection; `postbag-poison` and `sleigh-dispatch` target `gift-1`, and
+`badge-assistant` targets `gift-2`. The runner creates a local Holly session
+and sends only predefined loopback requests; it refuses off-catalog combinations
+and redirects. A normal GrinchBot replay with no selection runs the full 7-step
+local sequence across all three scenarios.
 
 Do not run concurrent executions of the **same** job: this command updates its default
 run ID. Each run must be a new random UUIDv4; never reuse an ID. The job fails
@@ -287,8 +290,9 @@ by the deployment. Such an extra role assignment is intentionally rejected by
 the cleanup inventory guard until its owner removes it. Neither mode needs
 shared keys or SAS.
 
-Plans now use version 2: the `assistant-letter` scenario always selects
-`gift-2`, matching the core's fixed Grinch letter. Version 1 plans are rejected.
+Plans now use version 2: `postbag-poison` and `sleigh-dispatch` always select
+`gift-1`, and `badge-assistant` always selects `gift-2`, matching the three core
+scenarios. Version 1 plans are rejected.
 Rebuild and republish the job image before creating new plans; never reuse an
 old run ID. Review and test changes to the local runner before using them;
 signature compatibility alone does not establish safety.

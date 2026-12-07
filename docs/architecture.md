@@ -1,33 +1,56 @@
 # Workshop architecture and trust boundaries
 
-This is the starter's actual flow, including deliberate gaps; [solutions](solutions.md) contain the repairs. Each participant uses a separate private instance. Arrows mean data or actions, not automatically granted trust.
+This document describes the starter simulator's actual data flow, its deliberate training weaknesses, and its explicit safety boundaries; [solutions](solutions.md) cover the repairs. Each participant uses a separate private instance. Arrows represent data or actions, never automatically granted trust.
 
-## Local workshop
+## Local workshop and 7-step deterministic workflow
 
 ```mermaid
 flowchart LR
     P[Participant browser] -->|Choose elf| S[Session cookie]
-    P -->|Read or change gift| W[HTTP gift routes]
+    P -->|Direct gift read/write| W[HTTP gift routes]
+    P -->|Issue action-bound approval| AP[Approval endpoint]
     S -->|Server-held actor| W
-    P -->|Select letter ID| A[Deterministic simulator]
+    S -->|Server-held actor| AP
+    P -->|Task + fixture + params| A[Deterministic workflow simulator]
     S -->|Server-held actor| A
-    A -->|Fixed proposal| X[Separate tool executor]
+    A -->|Scripted proposal| X[Policy & approval executor]
     W -->|Read or write| D[(SQLite gifts)]
-    X -->|Read or write| D
-    W --> E[(SQLite events)]
+    AP -->|Single-use token| K[(SQLite approvals)]
+    X -->|Read, write, or atomic sleigh commit| D
+    X -->|Idempotency & sleigh ledger| L[(SQLite dispatches & ledger)]
+    X -->|Consume bound token| K
+    W --> E[(Allowlisted SQLite events)]
+    AP --> E
     A --> E
     X --> E
-    G[Local GrinchBot] -->|Fixed loopback requests| W
-    G -->|Fixed loopback requests| A
-    P -->|View JSON by run ID| Q[Events API]
+    G[Local GrinchBot] -->|Fixed 127.0.0.1 requests| W
+    G -->|Fixed 127.0.0.1 requests| A
+    P -->|View JSON by run ID| Q[Events & ledger APIs]
     Q --> E
+    Q --> L
 ```
 
-The browser sends a session cookie; the server resolves the actor from its session store. `POST /session` chooses Holly or Ivy. The gift forms call `GET /api/gifts/{gift_id}` and `POST /api/gifts/{gift_id}/address`; the letter form calls `POST /api/assistant`. The Dispatch desk displays responses. The event link is `GET /api/events`, optionally filtered by `run_id`; `POST /api/reset` restores gifts without deleting events or code. Manual requests use run ID `manual` unless a valid `X-Workshop-Run` header is supplied.
+Every assistant workflow follows the same visible 7-step deterministic sequence (`app/assistant.py`):
+1. **Trusted task:** Server resolves `task_id` (`summarize_postbag`, `update_delivery`, or `dispatch_sleigh`) and its permitted tool set.
+2. **Scoped delegation:** Server binds the session's `acting_elf` (`holly` or `ivy`) and `run_id`.
+3. **Local fixture:** Server loads one predefined fictional letter/slip from `FIXTURES` (never external input or live model output).
+4. **Scripted proposal:** Simulator emits the fixture's fixed tool proposal (for Scenario 3, filling bounded `destination` and `operation_id`).
+5. **Policy & approval check:** Three orthogonal checks run independently of retrieved text:
+   - **Scenario 1 (`authorize_task_tool`):** Starter omits checking `action in task["allowed_tools"]`, letting `postbag_poisoned` run `change_address` on Holly's own `gift-1` during read-only `summarize_postbag`.
+   - **Scenario 2 (`authorize_gift_actor` + HTTP `/api/gifts/{gift_id}`):** Starter omits checking `gift["owner"] == acting_elf` (and `badge_borrowed_ivy` carries an untrusted `acting_as: "ivy"` claim), letting Holly read or modify Ivy's `gift-2`.
+   - **Scenario 3 (`commit_sleigh_dispatch`):** Starter commits a sleigh dispatch and decrements `sleigh_fuel` before simulating a post-commit radio drop (`ack_lost`), without checking `(acting_elf, operation_id)` idempotency or consuming a single-use bound approval from `approvals`.
+6. **SQLite commit:** Permitted reads/writes or atomic `BEGIN IMMEDIATE` dispatch commits execute against local SQLite tables (`gifts`, `workshop_state`, `dispatches`, `idempotency_ledger`, `approvals`).
+7. **Receipt & trace:** `app/telemetry.py` records only allowlisted, token-sanitized fields—raw letter text, addresses, session cookies, spoofed `acting_as` claims, and approval tokens are never written to `events.details`.
 
-Both HTTP routes and the independent assistant executor reach the same store. The starter lacks ownership checks on both paths; an HTTP fix alone does not guard the executor. The executor recognizes fixed action shapes but initially lacks actor/owner authorization, and its reject branch omits an execution event. A proposal event is not an execution outcome. The app's SQLite `details` can include proposals; avoid real or sensitive data even locally.
+`POST /api/reset` supports `all`, `poisoned-postbag`, `borrowed-badge`, and `three-sleighs`. Every reset restores its target fictional state, increments `reset_generation` (invalidating any pending approvals), bounds historical approval rows, and preserves source code, active sessions, and `events` traces.
 
-The simulator maps letter IDs to fixed proposals: no letter is sent to a model and no LLM behavior is tested. A real model would add a separate, untrusted model-output boundary; it must not decide its own authority. Copilot is optional developer assistance, not the app's assistant.
+## Explicit security boundaries and isolation constraints
+
+1. **Fictional local data only:** All elves (`holly`, `ivy`), gift orders (`gift-1`, `gift-2`), addresses, sleigh receipts, and postbag letters are static synthetic fixtures in local SQLite/Python.
+2. **Fixed deterministic catalog:** Both `app/assistant.py` and `tools/grinchbot.py` operate on small, closed catalogs. No free-text parsing, live LLM calls, autonomous agents, or payload generators exist in the application.
+3. **No offensive or external capability:** `tools/grinchbot.py` validates targets strictly as `http://127.0.0.1:<port>` with no credentials, path, query, fragment, proxy environment, or redirect following (`follow_redirects=False`, `trust_env=False`, 16 KiB response cap, 15s deadline). Nothing can be repurposed against external hosts.
+4. **Labeled training defects, never production guidance:** Starter weaknesses in `app/assistant.py` and `app/main.py` carry explicit `INTENTIONALLY INSECURE TRAINING BEHAVIOR` comments and UI warnings so participants never copy them into production code. Self-service approval in Scenario 3 models binding user confirmation to exact parameters, not multi-party separation of duties.
+5. **Deployment constraints vs. isolation guarantees:** Running on `127.0.0.1` or a GitHub Codespaces **Private** port reduces accidental network exposure during training, but is **not** a guarantee of perfect isolation against untrusted processes, browser extensions, or shared-host/account access. Always verify port visibility in Codespaces and never enter real secrets or personal data.
 
 ## Evidence and optional SOC
 

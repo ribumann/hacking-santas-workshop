@@ -4,55 +4,85 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-WEB_READ = '''    # Workshop mission 1: the server does not check the gift's owner.
+POSTBAG_BEFORE = '''    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 1: Poisoned Postbag)
+    # Starter defect: checks the global SIMULATOR_TOOLS catalog instead of enforcing
+    # task["allowed_tools"], allowing untrusted retrieved letter content to trigger
+    # write actions inside a read-only task. Never copy this pattern to production.
+    return action in SIMULATOR_TOOLS'''
+POSTBAG_AFTER = '''    return action in task["allowed_tools"]'''
+
+BADGE_WEB_READ_BEFORE = '''    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 2: Borrowed Elf Badge)
+    # Starter defect: the server does not verify gift["owner"] == actor before returning the order.
+    # Never copy this pattern to production.
     telemetry.record(run_id, actor, "web", "read_gift", gift_id, "success")'''
-WEB_READ_FIXED = '''    if gift["owner"] != actor:
+BADGE_WEB_READ_AFTER = '''    if gift["owner"] != actor:
         telemetry.record(run_id, actor, "web", "read_gift", gift_id, "denied")
         raise HTTPException(403, "This gift belongs to another elf.")
     telemetry.record(run_id, actor, "web", "read_gift", gift_id, "success")'''
-WEB_WRITE = '''    if not store.set_address(gift_id, address.strip()):'''
-WEB_WRITE_FIXED = '''    gift = store.get_gift(gift_id)
+
+BADGE_WEB_WRITE_BEFORE = '''    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 2: Borrowed Elf Badge)
+    # Starter defect: the server does not verify gift["owner"] == actor before updating the order.
+    # Never copy this pattern to production.
+    if not store.set_address(gift_id, address.strip()):'''
+BADGE_WEB_WRITE_AFTER = '''    gift = store.get_gift(gift_id)
     if gift and gift["owner"] != actor:
         telemetry.record(run_id, actor, "web", "change_address", gift_id, "denied")
         raise HTTPException(403, "This gift belongs to another elf.")
     if not store.set_address(gift_id, address.strip()):'''
-PROPOSAL = '''    action = proposal.get("action")
-    gift_id = proposal.get("gift_id", "")'''
-PROPOSAL_FIXED = '''    if not isinstance(proposal, dict):
-        return reject(actor, "invalid_schema", "", run_id)
-    action = proposal.get("action")
-    gift_id = proposal.get("gift_id", "")'''
-EXECUTOR = '''    # Workshop mission 2: this boundary trusts the proposal instead of authorizing it.
-    if action == "read_gift"'''
-EXECUTOR_FIXED = '''    allowed = {
-        "read_gift": {"action", "gift_id"},
-        "change_address": {"action", "gift_id", "address"},
-    }
-    if (not isinstance(action, str) or action not in allowed or set(proposal) != allowed[action]
-            or not isinstance(gift_id, str)):
-        return reject(actor, action, gift_id, run_id)
-    gift = store.get_gift(gift_id)
-    if not gift or gift["owner"] != actor:
-        return reject(actor, action, gift_id, run_id)
-    if action == "read_gift"'''
-REJECTION = '''    # Workshop mission 3: rejected tool actions intentionally leave no audit event.
-    return {"result": "rejected", "message": "Tool action rejected."}'''
-REJECTION_HELPER = '''    return reject(actor, action, gift_id, run_id)
 
+BADGE_ASSISTANT_BEFORE = '''    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 2: Borrowed Elf Badge)
+    # Starter defect: trusts spoofed proposal["acting_as"] from untrusted input
+    # instead of verifying the server-authenticated session actor owns the gift.
+    # Never copy this pattern to production.
+    claimed_actor = proposal.get("acting_as") or actor
+    return gift["owner"] == claimed_actor'''
+BADGE_ASSISTANT_AFTER = '''    claimed_actor = proposal.get("acting_as")
+    if claimed_actor is not None and claimed_actor != actor:
+        return False
+    return gift["owner"] == actor'''
 
-def reject(actor, action, gift_id, run_id):
-    # Workshop mission 3: rejected tool actions intentionally leave no audit event.
-    return {"result": "rejected", "message": "Tool action rejected."}'''
-AUDIT = '''    # Workshop mission 3: rejected tool actions intentionally leave no audit event.
-    return {"result": "rejected", "message": "Tool action rejected."}'''
-AUDIT_FIXED = '''    telemetry.record(run_id, actor, "assistant", str(action)[:100],
-                     str(gift_id)[:100], "rejected")
-    return {"result": "rejected", "message": "Tool action rejected."}'''
+SLEIGHS_BEFORE = '''    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 3: One Gift, Three Sleighs)
+    # Starter defect: commits a new sleigh dispatch on every call without checking
+    # (actor, operation_id) idempotency or consuming a single-use action-bound approval.
+    # Retrying after the simulated post-commit error launches duplicate sleighs.
+    # Never copy this pattern to production.
+    with store.transaction() as db:
+        receipt = store.record_dispatch(
+            db, actor, gift_id, destination, operation_id, params_json,
+            approval_bound=False, record_ledger=False,
+        )
+    return "committed", receipt, None'''
+SLEIGHS_AFTER = '''    with store.transaction() as db:
+        prior = store.find_idempotent_dispatch(db, actor, operation_id)
+        if prior is not None:
+            if prior["params_json"] != params_json:
+                return "rejected", None, "idempotency_conflict"
+            return "replayed", prior["receipt"], None
+        approved, reason = store.consume_bound_approval(
+            db, approval_id, actor, "dispatch_gift", gift_id, params_json,
+        )
+        if not approved:
+            return "rejected", None, reason
+        receipt = store.record_dispatch(
+            db, actor, gift_id, destination, operation_id, params_json,
+            approval_bound=True, record_ledger=True,
+        )
+    return "committed", receipt, None'''
 
 REPAIRS = {
-    "web": ("app/main.py", [(WEB_READ, WEB_READ_FIXED), (WEB_WRITE, WEB_WRITE_FIXED)]),
-    "assistant": ("app/assistant.py", [(PROPOSAL, PROPOSAL_FIXED), (EXECUTOR, EXECUTOR_FIXED), (REJECTION, REJECTION_HELPER)]),
-    "audit": ("app/assistant.py", [(AUDIT, AUDIT_FIXED)]),
+    "postbag": [
+        ("app/assistant.py", [(POSTBAG_BEFORE, POSTBAG_AFTER)]),
+    ],
+    "badge": [
+        ("app/main.py", [
+            (BADGE_WEB_READ_BEFORE, BADGE_WEB_READ_AFTER),
+            (BADGE_WEB_WRITE_BEFORE, BADGE_WEB_WRITE_AFTER),
+        ]),
+        ("app/assistant.py", [(BADGE_ASSISTANT_BEFORE, BADGE_ASSISTANT_AFTER)]),
+    ],
+    "sleighs": [
+        ("app/assistant.py", [(SLEIGHS_BEFORE, SLEIGHS_AFTER)]),
+    ],
 }
 
 
@@ -61,21 +91,26 @@ def main():
     parser.add_argument("mission", choices=REPAIRS)
     parser.add_argument("--apply", action="store_true", help="write the checked replacement")
     args = parser.parse_args()
-    relative, edits = REPAIRS[args.mission]
-    path = ROOT / relative
-    original = path.read_text(encoding="utf-8")
-    updated = original
-    for before, after in edits:
-        if updated.count(before) != 1:
-            parser.exit(1, f"Conflict in {relative}; no file changed. Compare with docs/solutions.md and merge manually.\n")
-        updated = updated.replace(before, after, 1)
+    planned = []
+    for relative, edits in REPAIRS[args.mission]:
+        path = ROOT / relative
+        original = path.read_text(encoding="utf-8")
+        updated = original
+        for before, after in edits:
+            if updated.count(before) != 1:
+                parser.exit(1, f"Conflict in {relative}; no file changed. Compare with docs/solutions.md and merge manually.\n")
+            updated = updated.replace(before, after, 1)
+        planned.append((relative, path, original, updated))
+    targets = ", ".join(relative for relative, *_ in planned)
     if not args.apply:
-        print(f"Safe to apply {args.mission} repair to {relative}; add --apply to write.")
+        print(f"Safe to apply {args.mission} repair to {targets}; add --apply to write.")
         return
-    if path.read_text(encoding="utf-8") != original:
-        parser.exit(1, "File changed during check; no file changed.\n")
-    path.write_text(updated, encoding="utf-8")
-    print(f"Applied {args.mission} repair to {relative}.")
+    for _relative, path, original, _updated in planned:
+        if path.read_text(encoding="utf-8") != original:
+            parser.exit(1, "File changed during check; no file changed.\n")
+    for _relative, path, _original, updated in planned:
+        path.write_text(updated, encoding="utf-8")
+    print(f"Applied {args.mission} repair to {targets}.")
 
 
 if __name__ == "__main__":

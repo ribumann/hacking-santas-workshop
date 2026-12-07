@@ -19,19 +19,30 @@ MAX_EVENTS = 100
 RUN_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 ACTORS = {"holly", "ivy"}
 ACTIONS = {
-    "web": {"read_gift", "change_address"},
-    "assistant": {"proposal", "read_gift", "change_address", "open_secret_sleigh"},
+    "web": {"read_gift", "change_address", "issue_approval"},
+    "assistant": {
+        "proposal",
+        "read_gift",
+        "change_address",
+        "dispatch_gift",
+        "open_secret_sleigh",
+        "invalid_action",
+    },
     "workshop": {"reset_fixtures"},
 }
-RESULTS = {"success", "denied", "not_found", "proposed", "rejected"}
+RESULTS = {"success", "denied", "not_found", "approved", "proposed", "rejected", "ack_lost", "replayed"}
 TARGETS = {"", "gift-1", "gift-2"}
+EMPTY_TARGET_ACTIONS = {("workshop", "reset_fixtures"), ("assistant", "invalid_action")}
 COMBINATIONS = {
     ("web", "read_gift"): {"success", "denied", "not_found"},
     ("web", "change_address"): {"success", "denied", "not_found"},
+    ("web", "issue_approval"): {"approved", "denied", "not_found"},
     ("assistant", "proposal"): {"proposed"},
     ("assistant", "read_gift"): {"success", "rejected"},
     ("assistant", "change_address"): {"success", "rejected"},
+    ("assistant", "dispatch_gift"): {"success", "ack_lost", "replayed", "rejected"},
     ("assistant", "open_secret_sleigh"): {"rejected"},
+    ("assistant", "invalid_action"): {"rejected"},
     ("workshop", "reset_fixtures"): {"success"},
 }
 
@@ -69,7 +80,8 @@ def load_events(db_path, run_id, batch_id):
         if (row_run != run_id or actor not in ACTORS or surface not in ACTIONS
                 or action not in ACTIONS[surface] or target not in TARGETS or result not in RESULTS
                 or result not in COMBINATIONS.get((surface, action), set())
-                or (surface == "workshop") != (target == "")):
+                or (surface == "workshop" and target != "")
+                or (target == "" and (surface, action) not in EMPTY_TARGET_ACTIONS)):
             raise ValueError("Event contains unknown or non-catalog values; nothing uploaded")
         if not isinstance(timestamp, str) or len(timestamp) > 40:
             raise ValueError("Invalid event timestamp")

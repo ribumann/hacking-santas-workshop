@@ -3,8 +3,13 @@ import hashlib
 import json
 import uuid
 
-SCENARIOS = ("web-read", "web-write", "assistant-letter")
+SCENARIOS = ("web-read", "web-write", "postbag-poison", "badge-assistant", "sleigh-dispatch")
 FIXTURES = ("gift-1", "gift-2")
+FIXED_TARGETS = {
+    "postbag-poison": "gift-1",
+    "badge-assistant": "gift-2",
+    "sleigh-dispatch": "gift-1",
+}
 EXPLANATION = "Deterministic catalog selection for this run."
 MAX_BYTES = 2048
 
@@ -25,8 +30,7 @@ def select(value):
     value = run_id(value)
     digest = hashlib.sha256(value.encode("ascii")).digest()
     scenario = SCENARIOS[digest[0] % len(SCENARIOS)]
-    # The core's "grinch" letter always proposes an action on gift-2.
-    fixture = "gift-2" if scenario == "assistant-letter" else FIXTURES[digest[1] % len(FIXTURES)]
+    fixture = FIXED_TARGETS.get(scenario, FIXTURES[digest[1] % len(FIXTURES)])
     return {"version": 2, "run_id": value, "scenario_ids": [scenario],
             "fixture_ids": [fixture], "explanation": EXPLANATION}
 

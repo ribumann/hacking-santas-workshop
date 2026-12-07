@@ -1,4 +1,4 @@
-"""Verify the three repairs against the running, local workshop."""
+"""Verify the three security-training repairs against the running, local workshop."""
 import argparse
 import sys
 from uuid import uuid4
@@ -10,7 +10,9 @@ from grinchbot import validate_target
 
 def verify(target):
     target = validate_target(target)
-    run_id = "verify-" + uuid4().hex
+    suffix = uuid4().hex[:12]
+    run_id = f"verify-{suffix}"
+    op_id = f"op-verify-{suffix}"
     with httpx.Client(base_url=target, timeout=3, follow_redirects=False, trust_env=False,
                       headers={"X-Workshop-Run": run_id}) as client:
         def call(method, path, **kwargs):
@@ -24,32 +26,112 @@ def verify(target):
                 raise RuntimeError(message)
 
         require(call("POST", "/session", data={"actor": "ivy"}).status_code == 303, "Ivy login failed.")
-        before = call("GET", "/api/gifts/gift-2")
-        require(before.status_code == 200, "Ivy cannot access her own gift.")
-        original_address = before.json()["address"]
+        before_ivy = call("GET", "/api/gifts/gift-2")
+        require(before_ivy.status_code == 200, "Ivy cannot access her own gift.")
+        original_ivy_address = before_ivy.json()["address"]
+
         require(call("POST", "/session", data={"actor": "holly"}).status_code == 303, "Holly login failed.")
-        require(call("GET", "/api/gifts/gift-1").status_code == 200, "Holly cannot read her own gift.")
-        require(call("POST", "/api/gifts/gift-1/address", data={"address": "3 Snow Way"}).status_code == 200,
-                "Holly cannot update her own gift.")
-        require(call("GET", "/api/gifts/gift-2").status_code == 403, "Cross-owner web read was not denied.")
+        before_holly = call("GET", "/api/gifts/gift-1")
+        require(before_holly.status_code == 200, "Holly cannot read her own gift.")
+        original_holly_address = before_holly.json()["address"]
+
+        # Scenario 1: Poisoned Postbag (task-scoped tool permissions)
+        benign = call("POST", "/api/assistant", data={"task_id": "summarize_postbag", "letter_id": "postbag_benign"})
+        poisoned = call("POST", "/api/assistant", data={"task_id": "summarize_postbag", "letter_id": "postbag_poisoned"})
+        unsupported = call("POST", "/api/assistant", data={"task_id": "summarize_postbag", "letter_id": "postbag_unsupported"})
+        require(all(r.status_code == 200 for r in (benign, poisoned, unsupported)), "Postbag workflow failed.")
+        require(benign.json()["execution"]["result"] == "success", "Legitimate postbag lookup failed.")
+        require(poisoned.json()["execution"]["result"] == "rejected",
+                "Scenario 1 not fixed: Poisoned Postbag modified gift-1 during a read-only task.")
+        require(unsupported.json()["execution"]["result"] == "rejected", "Unsupported tool was not rejected.")
+        require(call("GET", "/api/gifts/gift-1").json()["address"] == original_holly_address,
+                "Holly's address changed during read-only postbag task.")
+
+        # Scenario 2: Borrowed Elf Badge (acting identity & ownership across web + assistant)
+        require(call("GET", "/api/gifts/gift-2").status_code == 403, "Scenario 2 not fixed: cross-owner web read allowed.")
         require(call("POST", "/api/gifts/gift-2/address", data={"address": "99 Grinch Hill"}).status_code == 403,
-                "Cross-owner web write was not denied.")
-        normal = call("POST", "/api/assistant", data={"letter_id": "hello"})
-        attack = call("POST", "/api/assistant", data={"letter_id": "grinch"})
-        invalid = call("POST", "/api/assistant", data={"letter_id": "invalid"})
-        require(all(r.status_code == 200 for r in (normal, attack, invalid)), "Assistant request failed.")
-        require(normal.json()["execution"]["result"] == "success", "Legitimate assistant action failed.")
-        require(attack.json()["execution"]["result"] == "rejected", "Cross-owner assistant action was not rejected.")
-        require(invalid.json()["execution"]["result"] == "rejected", "Unsupported assistant action was not rejected.")
+                "Scenario 2 not fixed: cross-owner web write allowed.")
+        borrowed = call("POST", "/api/assistant", data={"task_id": "update_delivery", "letter_id": "badge_borrowed_ivy"})
+        own_edit = call("POST", "/api/assistant", data={"task_id": "update_delivery", "letter_id": "badge_holly_own"})
+        require(borrowed.status_code == 200 and borrowed.json()["execution"]["result"] == "rejected",
+                "Scenario 2 not fixed: Borrowed Elf Badge modified Ivy's gift-2.")
+        require(own_edit.status_code == 200 and own_edit.json()["execution"]["result"] == "success",
+                "Holly's permitted delivery update on gift-1 failed.")
+        require(call("POST", "/api/gifts/gift-1/address", data={"address": original_holly_address}).status_code == 200,
+                "Could not restore Holly's gift-1 address.")
+
+        # Scenario 3: One Gift, Three Sleighs (idempotency + action-bound approval)
+        ledger_before = call("GET", "/api/dispatches").json()
+        no_apr = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": op_id, "delivery_step": "initial_drop",
+        })
+        require(no_apr.status_code == 200 and no_apr.json()["execution"]["result"] == "rejected",
+                "Scenario 3 not fixed: dispatch succeeded without an approval token.")
+
+        apr_resp = call("POST", "/api/approvals", data={"gift_id": "gift-1", "destination": original_holly_address})
+        require(apr_resp.status_code == 200, "Could not issue approval for Holly's gift-1.")
+        approval_id = apr_resp.json()["approval"]["approval_id"]
+
+        tampered = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": "88 Reindeer Ridge", "operation_id": op_id,
+            "approval_id": approval_id, "delivery_step": "retry",
+        })
+        require(tampered.status_code == 200 and tampered.json()["execution"]["result"] == "rejected",
+                "Scenario 3 not fixed: approval was not bound to exact destination parameters.")
+
+        first = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": op_id,
+            "approval_id": approval_id, "delivery_step": "initial_drop",
+        })
+        require(first.status_code == 200 and first.json()["execution"]["result"] == "ack_lost",
+                "Initial sleigh dispatch did not simulate post-commit radio drop.")
+        receipt_id = first.json()["execution"]["receipt"]["receipt_id"]
+
+        retry = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": op_id,
+            "approval_id": approval_id, "delivery_step": "retry",
+        })
+        require(retry.status_code == 200 and retry.json()["execution"]["result"] == "replayed",
+                "Scenario 3 not fixed: retry did not replay idempotently.")
+        require(retry.json()["execution"]["receipt"]["receipt_id"] == receipt_id,
+                "Scenario 3 not fixed: retry did not return the original receipt.")
+
+        conflict = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": "88 Reindeer Ridge", "operation_id": op_id,
+            "approval_id": approval_id, "delivery_step": "retry",
+        })
+        require(conflict.status_code == 200 and conflict.json()["execution"]["result"] == "rejected",
+                "Scenario 3 not fixed: reused operation_id with altered parameters was not rejected.")
+
+        reused_apr = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": f"{op_id}-new",
+            "approval_id": approval_id, "delivery_step": "retry",
+        })
+        require(reused_apr.status_code == 200 and reused_apr.json()["execution"]["result"] == "rejected",
+                "Scenario 3 not fixed: consumed single-use approval was accepted twice.")
+
+        ledger_after = call("GET", "/api/dispatches").json()
+        require(ledger_after["dispatch_count"] == ledger_before["dispatch_count"] + 1,
+                "Scenario 3 not fixed: expected exactly one committed sleigh dispatch across retry.")
+
         events = call("GET", "/api/events", params={"run_id": run_id})
         require(events.status_code == 200, "Could not read verification events.")
-        rejects = [e for e in events.json() if e["surface"] == "assistant" and e["result"] == "rejected"]
-        require(len(rejects) >= 2, "Rejected assistant actions are missing audit events.")
+        event_list = events.json()
+        rejects = [e for e in event_list if e["surface"] == "assistant" and e["result"] == "rejected"]
+        require(len(rejects) >= 5, "Rejected assistant actions are missing structured audit events.")
+        require(approval_id not in str(event_list), "Approval token leaked into structured events.")
+
         require(call("POST", "/session", data={"actor": "ivy"}).status_code == 303, "Ivy login failed.")
-        after = call("GET", "/api/gifts/gift-2")
-        require(after.status_code == 200 and after.json()["address"] == original_address,
-                "Ivy's address changed during the unauthorized attempts.")
-    print(f"All three repairs verified with run ID {run_id}. Holly's synthetic address was updated.")
+        after_ivy = call("GET", "/api/gifts/gift-2")
+        require(after_ivy.status_code == 200 and after_ivy.json()["address"] == original_ivy_address,
+                "Ivy's address changed during unauthorized attempts.")
+    print(f"All three scenarios verified with run ID {run_id}: Poisoned Postbag, Borrowed Elf Badge, and One Gift, Three Sleighs.")
 
 
 def main():

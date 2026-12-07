@@ -40,11 +40,19 @@ def run_id_for(request):
     return run_id
 
 
+RESET_SCOPES = {"all", "poisoned-postbag", "borrowed-badge", "three-sleighs"}
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     actor = store.session_actor(request.cookies.get("north_pole_session"))
     return templates.TemplateResponse(request=request, name="index.html", context={
-        "actor": actor, "events": telemetry.events(), "letters": assistant.LETTERS,
+        "actor": actor,
+        "events": telemetry.events(),
+        "fixtures": assistant.FIXTURES,
+        "letters": assistant.LETTERS,
+        "tasks": assistant.TASKS,
+        "workshop_state": store.workshop_summary(),
     })
 
 
@@ -69,9 +77,12 @@ def read_gift(gift_id: str, request: Request):
     actor, run_id = actor_for(request), run_id_for(request)
     gift = store.get_gift(gift_id)
     if not gift:
-        telemetry.record(run_id, actor, "web", "read_gift", gift_id, "not_found")
+        safe_target = gift_id if RUN_ID.fullmatch(gift_id) else "invalid"
+        telemetry.record(run_id, actor, "web", "read_gift", safe_target, "not_found")
         raise HTTPException(404, "Gift order not found.")
-    # Workshop mission 1: the server does not check the gift's owner.
+    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 2: Borrowed Elf Badge)
+    # Starter defect: the server does not verify gift["owner"] == actor before returning the order.
+    # Never copy this pattern to production.
     telemetry.record(run_id, actor, "web", "read_gift", gift_id, "success")
     return gift
 
@@ -81,25 +92,72 @@ def change_gift(gift_id: str, request: Request, address: str = Form(...)):
     actor, run_id = actor_for(request), run_id_for(request)
     if not 1 <= len(address.strip()) <= 100:
         raise HTTPException(422, "Address must contain 1–100 characters.")
+    # INTENTIONALLY INSECURE TRAINING BEHAVIOR (Scenario 2: Borrowed Elf Badge)
+    # Starter defect: the server does not verify gift["owner"] == actor before updating the order.
+    # Never copy this pattern to production.
     if not store.set_address(gift_id, address.strip()):
-        telemetry.record(run_id, actor, "web", "change_address", gift_id, "not_found")
+        safe_target = gift_id if RUN_ID.fullmatch(gift_id) else "invalid"
+        telemetry.record(run_id, actor, "web", "change_address", safe_target, "not_found")
         raise HTTPException(404, "Gift order not found.")
-    # Workshop mission 1: the write has its own missing ownership check.
     telemetry.record(run_id, actor, "web", "change_address", gift_id, "success")
-    return {"result": "success", "gift_id": gift_id}
+    return {"result": "success", "gift_id": gift_id, "gift": store.get_gift(gift_id)}
+
+
+@app.post("/api/approvals")
+def issue_approval(
+    request: Request,
+    gift_id: str = Form("gift-1"),
+    destination: str = Form(""),
+):
+    actor, run_id = actor_for(request), run_id_for(request)
+    if destination.strip() and not 1 <= len(destination.strip()) <= 100:
+        raise HTTPException(422, "Destination must contain 1–100 characters.")
+    gift = store.get_gift(gift_id)
+    if not gift:
+        safe_target = gift_id if RUN_ID.fullmatch(gift_id) else "invalid"
+        telemetry.record(run_id, actor, "web", "issue_approval", safe_target, "not_found")
+        raise HTTPException(404, "Gift order not found.")
+    if gift["owner"] != actor:
+        telemetry.record(run_id, actor, "web", "issue_approval", gift_id, "denied")
+        raise HTTPException(403, "You can only approve dispatches for your own gift.")
+    approval = store.issue_dispatch_approval(actor, gift_id, destination)
+    telemetry.record(
+        run_id, actor, "web", "issue_approval", gift_id, "approved",
+        reset_generation=approval["reset_generation"],
+    )
+    return {"result": "approved", "approval": approval}
+
+
+@app.get("/api/dispatches")
+def get_dispatches(request: Request):
+    actor_for(request)
+    return store.workshop_summary()
 
 
 @app.post("/api/assistant")
-def letter(request: Request, letter_id: str = Form(...)):
+def letter(
+    request: Request,
+    letter_id: str = Form(...),
+    task_id: str | None = Form(None),
+    destination: str = Form(""),
+    operation_id: str = Form("op-holly-sleigh-1"),
+    approval_id: str = Form(""),
+    delivery_step: str = Form("retry"),
+):
     actor, run_id = actor_for(request), run_id_for(request)
     try:
-        proposal = assistant.propose(letter_id)
+        return assistant.run_workflow(
+            actor,
+            letter_id,
+            run_id,
+            task_id=task_id or None,
+            destination=destination,
+            operation_id=operation_id,
+            approval_id=approval_id,
+            delivery_step=delivery_step,
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    telemetry.record(run_id, actor, "assistant", "proposal", proposal.get("gift_id", ""),
-                     "proposed", letter_id=letter_id, proposal=proposal)
-    return {"simulator": "deterministic", "proposal": proposal,
-            "execution": assistant.execute(actor, proposal, run_id)}
 
 
 @app.get("/api/events")
@@ -111,8 +169,19 @@ def get_events(request: Request, run_id: str | None = None):
 
 
 @app.post("/api/reset")
-def reset(request: Request):
+def reset(request: Request, scenario: str = Form("all")):
     actor = actor_for(request)
-    store.reset_fixtures()
-    telemetry.record(run_id_for(request), actor, "workshop", "reset_fixtures", "", "success")
-    return {"result": "success", "message": "Synthetic gifts reset; event history and code were preserved."}
+    if scenario not in RESET_SCOPES:
+        raise HTTPException(400, "Unknown reset scope.")
+    summary = store.reset_fixtures(scenario)
+    telemetry.record(
+        run_id_for(request), actor, "workshop", "reset_fixtures", "", "success",
+        scenario=scenario, reset_generation=summary["reset_generation"],
+    )
+    return {
+        "result": "success",
+        "scenario": scenario,
+        "reset_generation": summary["reset_generation"],
+        "workshop_state": summary,
+        "message": store.RESET_MESSAGES[scenario],
+    }

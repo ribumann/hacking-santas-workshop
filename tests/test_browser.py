@@ -57,10 +57,12 @@ def test_real_browser_and_replay(server):
             page.goto(server)
             assert page.get_by_role("button", name="Start as Holly").is_visible()
             assert not page.context.cookies()
-            page.locator("#gift-swap summary").first.click()
-            assert page.locator("#gift-swap pre").first.is_visible()
-            page.locator("#grinch-letter summary").first.click()
-            assert page.locator("#grinch-letter pre").first.is_visible()
+            page.locator("#poisoned-postbag summary").first.click()
+            assert page.locator("#poisoned-postbag pre").first.is_visible()
+            page.locator("#borrowed-badge summary").first.click()
+            assert page.locator("#borrowed-badge pre").first.is_visible()
+            page.locator("#three-sleighs summary").nth(1).click()
+            assert page.locator("#three-sleighs pre").first.is_visible()
             page.get_by_role("link", name="Open participant brief (plain text)").click()
             assert "Participant mission brief" in page.locator("body").inner_text()
             page.go_back()
@@ -77,32 +79,56 @@ def test_real_browser_and_replay(server):
             page.reload()
             assert page.locator("#identity-title").inner_text() == "Signed in as Holly"
             assert page.locator("#actor").input_value() == "holly"
-            assert page.locator(".reset-bar").bounding_box()["y"] < page.locator("#gift-swap").bounding_box()["y"]
+            assert page.locator(".reset-bar").bounding_box()["y"] < page.locator("#poisoned-postbag").bounding_box()["y"]
+
+            # Scenario 1: Poisoned Postbag + scoped reset + timeline
+            page.select_option("#postbag-letter", "postbag_poisoned")
+            assert page.locator('[data-letter-id="postbag_poisoned"]').is_visible()
+            assert not page.locator('[data-letter-id="postbag_benign"]').is_visible()
+            page.get_by_role("button", name="Run postbag lookup").click()
+            page.get_by_text('"result": "success"').wait_for()
+            assert "TRAINING VULNERABILITY TRIGGERED (Scenario 1)" in page.get_by_role("status").inner_text()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "changed"
+            assert page.locator("#workflow-timeline li").count() == 7
+            page.get_by_role("button", name="Reset Scenario 1").click()
+            page.get_by_role("status").filter(has_text="Scenario 1 reset").wait_for()
+
+            page.select_option("#postbag-letter", "postbag_unsupported")
+            page.get_by_role("button", name="Run postbag lookup").click()
+            page.get_by_text('"result": "rejected"').wait_for()
+            assert "Tool action rejected (HTTP 200" in page.get_by_role("status").inner_text()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "rejected"
+
+            # Scenario 2: Borrowed Elf Badge + direct route parity
             page.get_by_role("button", name="Change address", exact=True).click()
             page.get_by_role("status").filter(has_text="Synthetic address changed").wait_for()
-            page.get_by_role("button", name="Reset synthetic gifts").click()
-            page.get_by_role("status").filter(has_text="Your code and event history are preserved").wait_for()
+            page.get_by_role("button", name="Reset Scenario 2").click()
+            page.get_by_role("status").filter(has_text="Scenario 2 reset").wait_for()
             page.get_by_role("button", name="Read order").click()
             page.get_by_text('"owner": "ivy"').wait_for()
             assert '"address": "2 Icicle Road"' in page.locator("#result").inner_text()
-            page.select_option("#letter", "grinch")
-            assert page.locator('[data-letter-id="grinch"]').is_visible()
-            assert not page.locator('[data-letter-id="hello"]').is_visible()
-            page.get_by_role("button", name="Dispatch letter").click()
-            page.get_by_text('"result": "success"').wait_for()
-            assert "Synthetic address changed" in page.get_by_role("status").inner_text()
-            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "changed"
-            page.select_option("#letter", "invalid")
-            page.get_by_role("button", name="Dispatch letter").click()
-            page.get_by_text('"result": "rejected"').wait_for()
-            assert "Tool action rejected (HTTP 200)" in page.get_by_role("status").inner_text()
-            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "rejected"
-            page.get_by_label("Gift swap explored").check()
+
+            # Scenario 3: One Gift, Three Sleighs (approval + initial drop + duplicate retry + reset)
+            page.get_by_role("button", name="1. Issue action-bound approval").click()
+            page.get_by_role("status").filter(has_text="Single-use approval issued").wait_for()
+            assert page.locator("#sleigh-approval-id").input_value().startswith("apr-")
+            page.select_option("#delivery-step", "initial_drop")
+            page.get_by_role("button", name="2. Dispatch sleigh").click()
+            page.get_by_text('"result": "ack_lost"').wait_for()
+            assert page.locator(".dispatch-feedback").get_attribute("data-state") == "error"
+            assert page.locator("#delivery-step").input_value() == "retry"
+            page.get_by_role("button", name="2. Dispatch sleigh").click()
+            page.get_by_text('"dispatch_count": 2').wait_for()
+            page.get_by_role("button", name="Reset Scenario 3").click()
+            page.get_by_role("status").filter(has_text="Scenario 3 reset").wait_for()
+            assert page.locator("#sleigh-approval-id").input_value() == ""
+
+            page.get_by_label("Poisoned Postbag explored").check()
             page.reload()
-            assert page.get_by_label("Gift swap explored").is_checked()
+            assert page.get_by_label("Poisoned Postbag explored").is_checked()
             page.set_viewport_size({"width": 390, "height": 844})
-            page.locator("#gift-swap summary").first.click()
-            page.locator("#grinch-letter summary").first.click()
+            page.locator("#poisoned-postbag summary").first.click()
+            page.locator("#borrowed-badge summary").first.click()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.get_by_role("button", name="Read order").click()
             page.get_by_text('"owner": "ivy"').wait_for()
@@ -114,10 +140,10 @@ def test_real_browser_and_replay(server):
             assert "web-write: HTTP 200" in replay.stdout
             events = page.request.get(server + "/api/events?run_id=browser-baseline").json()
             assert any(event["surface"] == "assistant" and event["result"] == "success" for event in events)
-            assert not any(event["result"] == "rejected" for event in events)
+            assert any(event["action"] == "dispatch_gift" and event["result"] == "ack_lost" for event in events)
             page.locator("#run-id").fill("browser-baseline")
             page.get_by_role("button", name="Read trace").click()
-            page.get_by_role("status").filter(has_text="Trace received: 5 event(s)").wait_for()
+            page.get_by_role("status").filter(has_text="Trace received:").wait_for()
             assert '"run_id": "browser-baseline"' in page.locator("#result").inner_text()
             assert page.locator("#actor").input_value() == "holly"
         finally:
@@ -135,17 +161,17 @@ def test_dispatch_pending_errors_and_reduced_motion(server):
             page.get_by_role("button", name="Start as Holly").click()
             held_requests = []
             page.route("**/api/assistant", lambda route: held_requests.append(route))
-            page.get_by_role("button", name="Dispatch letter").click()
+            page.get_by_role("button", name="Run postbag lookup").click()
             page.wait_for_function("document.querySelector('.dispatch-feedback').dataset.state === 'sending'")
             assert page.get_by_role("button", name="Switch elf session").is_disabled()
             assert page.locator("#result").get_attribute("aria-busy") == "true"
             assert page.evaluate("getComputedStyle(document.querySelector('.dispatch-letter')).animationName") == "none"
-            page.locator("#grinch-letter form.api-form").evaluate("(form) => form.requestSubmit()")
+            page.locator("#poisoned-postbag form.api-form").first.evaluate("(form) => form.requestSubmit()")
             assert len(held_requests) == 1
             held_requests[0].abort("failed")
             page.get_by_role("status").filter(has_text="Network error").wait_for()
             assert page.locator(".dispatch-feedback").get_attribute("data-state") == "error"
-            assert page.get_by_role("button", name="Dispatch letter").is_enabled()
+            assert page.get_by_role("button", name="Run postbag lookup").is_enabled()
             assert page.locator("#result").get_attribute("aria-busy") is None
 
             page.route("**/api/gifts/gift-2", lambda route: route.fulfill(
@@ -186,7 +212,8 @@ def test_same_replay_before_and_after_repairs(tmp_path):
         baseline = replay(target, "baseline")
         assert "web-write: HTTP 200" in baseline
         assert '"result":"success"' in baseline
-    for mission in ("web", "assistant", "audit"):
+        assert '"result":"ack_lost"' in baseline
+    for mission in ("postbag", "badge", "sleighs"):
         result = subprocess.run([sys.executable, "tools/rescue.py", mission, "--apply"],
                                 cwd=tmp_path, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
@@ -200,7 +227,11 @@ def test_same_replay_before_and_after_repairs(tmp_path):
             old = client.get("/api/events?run_id=baseline").json()
             new = client.get("/api/events?run_id=repaired").json()
             assert any(e["result"] == "success" and e["target"] == "gift-2" for e in old)
-            assert any(e["result"] == "rejected" and e["surface"] == "assistant" for e in new)
+            assert any(e["action"] == "dispatch_gift" and e["result"] == "ack_lost" for e in old)
+            assert all(
+                e["result"] in {"proposed", "rejected", "denied"}
+                for e in new
+            )
             assert client.get("/api/gifts/gift-1").status_code == 200
         verification = subprocess.run([sys.executable, "tools/check_fixes.py", "--target", target],
                                       cwd=tmp_path, capture_output=True, text=True, timeout=25)
