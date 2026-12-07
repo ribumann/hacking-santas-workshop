@@ -26,7 +26,7 @@ def test_login_and_intentionally_vulnerable_web(client):
     login_resp = sign_in(client)
     assert login_resp.status_code == 303
     cookie_header = login_resp.headers["set-cookie"].lower()
-    assert "httponly" in cookie_header and "samesite=strict" in cookie_header
+    assert "httponly" in cookie_header and "samesite=lax" in cookie_header
     assert client.get("/api/gifts/gift-1").json()["owner"] == "holly"
     assert client.get("/api/gifts/gift-2").json()["owner"] == "ivy"
     assert client.post("/api/gifts/gift-2/address", data={"address": "99 Grinch Hill"}).status_code == 200
@@ -194,12 +194,21 @@ def test_replay_denies_off_target(target):
 
 
 def test_home_accessible_without_session(client):
+    import re
     page = client.get("/")
     assert page.status_code == 200
+    assert page.headers.get("cache-control") == "no-cache"
     assert "deterministic simulator" in page.text
     assert 'lang="en"' in page.text
     assert "application/x-www-form-urlencoded" in page.text
     assert "/api/gifts/gift-2/address" in page.text
+    css_match = re.search(r'/static/style\.css\?v=([0-9a-f]{12})', page.text)
+    js_match = re.search(r'/static/workshop\.js\?v=([0-9a-f]{12})', page.text)
+    assert css_match and js_match and css_match.group(1) == js_match.group(1)
+    for asset_path in ("/static/style.css", "/static/workshop.js"):
+        asset = client.get(asset_path)
+        assert asset.status_code == 200
+        assert asset.headers.get("cache-control") == "no-cache"
     guide = client.get("/guide")
     assert guide.status_code == 200 and guide.headers["content-type"].startswith("text/plain")
     assert "Participant mission brief" in guide.text

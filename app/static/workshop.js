@@ -39,6 +39,95 @@ function renderTimeline(steps) {
   timeline.hidden = false;
 }
 
+async function sendDeskRequest({ method, path, body = null, kind = "read" }) {
+  if (requestPending) return;
+  requestPending = true;
+  const buttons = [...document.querySelectorAll("button:not(:disabled)")];
+  buttons.forEach((button) => { button.disabled = true; });
+  feedback.dataset.kind = kind;
+  feedback.dataset.state = "sending";
+  status.textContent = (kind === "letter" || kind === "dispatch")
+    ? "Workflow started; waiting for proposal and policy check."
+    : "Request sent; waiting for the workshop response.";
+  result.textContent = `${method} ${path}\nWaiting for response…`;
+  result.setAttribute("aria-busy", "true");
+  try {
+    const options = { method };
+    if (method === "POST" && body) options.body = body;
+    const response = await fetch(path, options);
+    const text = await response.text();
+    let payload;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      renderTimeline(null);
+      feedback.dataset.state = "error";
+      status.textContent = `HTTP ${response.status} received, but the response is not JSON. Outcome unconfirmed; inspect the response before retrying.`;
+      result.textContent = `HTTP ${response.status}\n${text}`;
+      return;
+    }
+    result.textContent = `HTTP ${response.status}\n${JSON.stringify(payload, null, 2)}`;
+    renderTimeline(payload?.timeline);
+    if (response.status >= 500) {
+      feedback.dataset.state = "error";
+      status.textContent = `Server error (HTTP ${response.status}). Outcome unconfirmed; inspect the gift or events before retrying a change.`;
+    } else if (!response.ok) {
+      feedback.dataset.state = "rejected";
+      status.textContent = response.status === 401
+        ? "Sign in as an elf before sending requests. Use Start as Holly above."
+        : response.status === 403
+          ? `Access denied (HTTP ${response.status}). Inspect the response and compare the signed-in elf with the gift owner.`
+          : `Request not completed (HTTP ${response.status}). Inspect the response below.`;
+    } else if (payload?.execution?.result === "rejected") {
+      feedback.dataset.state = "rejected";
+      status.textContent = `Tool action rejected (HTTP 200 · ${payload.execution.reason || "rejected"}). Proposal returned, action blocked.`;
+    } else if (payload?.execution?.result === "ack_lost") {
+      feedback.dataset.state = "error";
+      if (deliveryStepSelect) deliveryStepSelect.value = "retry";
+      status.textContent = "Simulated post-commit radio drop! Dispatch was recorded in SQLite before confirmation failed. Switch or keep Retry and click Dispatch sleigh to test retry behavior.";
+    } else if (payload?.execution?.result === "replayed") {
+      feedback.dataset.state = "received";
+      status.textContent = `Idempotent retry succeeded: returned original receipt ${payload.execution.receipt.receipt_id} without launching another sleigh.`;
+    } else if (kind === "approve" && payload?.approval?.approval_id) {
+      feedback.dataset.state = "received";
+      if (approvalInput) approvalInput.value = payload.approval.approval_id;
+      status.textContent = `Single-use approval issued (${payload.approval.approval_id}) bound to ${payload.approval.gift_id} -> ${payload.approval.destination}.`;
+    } else if (payload?.execution?.training_warning) {
+      feedback.dataset.state = "changed";
+      status.textContent = payload.execution.training_warning;
+    } else if ((kind === "change" && payload?.result === "success")
+        || (payload?.execution?.result === "success" && payload.proposal?.action === "change_address")) {
+      feedback.dataset.state = "changed";
+      status.textContent = "Synthetic address changed. Verify whether this elf and task scope were authorized.";
+    } else if (payload?.execution?.result === "success" && payload.proposal?.action === "dispatch_gift") {
+      feedback.dataset.state = "changed";
+      status.textContent = `Sleigh ${payload.execution.receipt.receipt_id} dispatched (-1 fuel). Total dispatches: ${payload.execution.workshop_state.dispatch_count}.`;
+    } else if (kind === "reset" && payload?.result === "success") {
+      feedback.dataset.state = "changed";
+      if (approvalInput) approvalInput.value = "";
+      if (deliveryStepSelect) deliveryStepSelect.value = "initial_drop";
+      status.textContent = payload.message || "Synthetic gifts reset. Your code and event history are preserved.";
+    } else {
+      feedback.dataset.state = "received";
+      status.textContent = kind === "trace" && Array.isArray(payload)
+        ? `Trace received: ${payload.length} event(s). Compare baseline and repaired runs below.`
+        : kind === "ledger"
+          ? `Sleigh ledger: ${payload.dispatch_count} dispatch(es), ${payload.sleigh_fuel_remaining} fuel remaining (generation ${payload.reset_generation}).`
+          : "Response received. Inspect the returned order or workflow outcome below.";
+    }
+  } catch (error) {
+    renderTimeline(null);
+    feedback.dataset.state = "error";
+    status.textContent = "Network error: no outcome confirmed. Check the local server and inspect the gift or events before retrying a change.";
+    result.textContent = `Request failed: ${error.message}`;
+  } finally {
+    requestPending = false;
+    buttons.forEach((button) => { button.disabled = false; });
+    result.removeAttribute("aria-busy");
+    if (window.matchMedia("(max-width: 679px)").matches) result.focus();
+  }
+}
+
 document.querySelectorAll("form").forEach((form) => {
   if (!form.classList.contains("api-form")) {
     form.addEventListener("submit", (event) => {
@@ -60,91 +149,27 @@ document.querySelectorAll("form").forEach((form) => {
     if (form.dataset.method === "GET" && [...data.keys()].length) {
       path += `?${new URLSearchParams(data).toString()}`;
     }
-    requestPending = true;
-    const buttons = [...document.querySelectorAll("button:not(:disabled)")];
-    buttons.forEach((button) => { button.disabled = true; });
-    feedback.dataset.kind = form.dataset.kind;
-    feedback.dataset.state = "sending";
-    status.textContent = (form.dataset.kind === "letter" || form.dataset.kind === "dispatch")
-      ? "Workflow started; waiting for proposal and policy check."
-      : "Request sent; waiting for the workshop response.";
-    result.textContent = `${form.dataset.method} ${path}\nWaiting for response…`;
-    result.setAttribute("aria-busy", "true");
-    try {
-      const options = { method: form.dataset.method };
-      if (options.method === "POST") options.body = data;
-      const response = await fetch(path, options);
-      const text = await response.text();
-      let payload;
-      try {
-        payload = JSON.parse(text);
-      } catch {
-        renderTimeline(null);
-        feedback.dataset.state = "error";
-        status.textContent = `HTTP ${response.status} received, but the response is not JSON. Outcome unconfirmed; inspect the response before retrying.`;
-        result.textContent = `HTTP ${response.status}\n${text}`;
-        return;
-      }
-      result.textContent = `HTTP ${response.status}\n${JSON.stringify(payload, null, 2)}`;
-      renderTimeline(payload?.timeline);
-      if (response.status >= 500) {
-        feedback.dataset.state = "error";
-        status.textContent = `Server error (HTTP ${response.status}). Outcome unconfirmed; inspect the gift or events before retrying a change.`;
-      } else if (!response.ok) {
-        feedback.dataset.state = "rejected";
-        status.textContent = response.status === 401
-          ? "Sign in as an elf before sending requests. Use Start as Holly above."
-          : response.status === 403
-            ? `Access denied (HTTP ${response.status}). Inspect the response and compare the signed-in elf with the gift owner.`
-            : `Request not completed (HTTP ${response.status}). Inspect the response below.`;
-      } else if (payload?.execution?.result === "rejected") {
-        feedback.dataset.state = "rejected";
-        status.textContent = `Tool action rejected (HTTP 200 · ${payload.execution.reason || "rejected"}). Proposal returned, action blocked.`;
-      } else if (payload?.execution?.result === "ack_lost") {
-        feedback.dataset.state = "error";
-        if (deliveryStepSelect) deliveryStepSelect.value = "retry";
-        status.textContent = "Simulated post-commit radio drop! Dispatch was recorded in SQLite before confirmation failed. Switch or keep Retry and click Dispatch sleigh to test retry behavior.";
-      } else if (payload?.execution?.result === "replayed") {
-        feedback.dataset.state = "received";
-        status.textContent = `Idempotent retry succeeded: returned original receipt ${payload.execution.receipt.receipt_id} without launching another sleigh.`;
-      } else if (form.dataset.kind === "approve" && payload?.approval?.approval_id) {
-        feedback.dataset.state = "received";
-        if (approvalInput) approvalInput.value = payload.approval.approval_id;
-        status.textContent = `Single-use approval issued (${payload.approval.approval_id}) bound to ${payload.approval.gift_id} -> ${payload.approval.destination}.`;
-      } else if (payload?.execution?.training_warning) {
-        feedback.dataset.state = "changed";
-        status.textContent = payload.execution.training_warning;
-      } else if ((form.dataset.kind === "change" && payload?.result === "success")
-          || (payload?.execution?.result === "success" && payload.proposal?.action === "change_address")) {
-        feedback.dataset.state = "changed";
-        status.textContent = "Synthetic address changed. Verify whether this elf and task scope were authorized.";
-      } else if (payload?.execution?.result === "success" && payload.proposal?.action === "dispatch_gift") {
-        feedback.dataset.state = "changed";
-        status.textContent = `Sleigh ${payload.execution.receipt.receipt_id} dispatched (-1 fuel). Total dispatches: ${payload.execution.workshop_state.dispatch_count}.`;
-      } else if (form.dataset.kind === "reset" && payload?.result === "success") {
-        feedback.dataset.state = "changed";
-        if (approvalInput) approvalInput.value = "";
-        if (deliveryStepSelect) deliveryStepSelect.value = "initial_drop";
-        status.textContent = payload.message || "Synthetic gifts reset. Your code and event history are preserved.";
-      } else {
-        feedback.dataset.state = "received";
-        status.textContent = form.dataset.kind === "trace" && Array.isArray(payload)
-          ? `Trace received: ${payload.length} event(s). Compare baseline and repaired runs below.`
-          : form.dataset.kind === "ledger"
-            ? `Sleigh ledger: ${payload.dispatch_count} dispatch(es), ${payload.sleigh_fuel_remaining} fuel remaining (generation ${payload.reset_generation}).`
-            : "Response received. Inspect the returned order or workflow outcome below.";
-      }
-    } catch (error) {
-      renderTimeline(null);
-      feedback.dataset.state = "error";
-      status.textContent = "Network error: no outcome confirmed. Check the local server and inspect the gift or events before retrying a change.";
-      result.textContent = `Request failed: ${error.message}`;
-    } finally {
-      requestPending = false;
-      buttons.forEach((button) => { button.disabled = false; });
-      result.removeAttribute("aria-busy");
-      if (window.matchMedia("(max-width: 900px)").matches) result.focus();
+    await sendDeskRequest({
+      method: form.dataset.method,
+      path,
+      body: form.dataset.method === "POST" ? data : null,
+      kind: form.dataset.kind,
+    });
+  });
+});
+
+document.querySelectorAll("a[data-desk-json]").forEach((link) => {
+  link.addEventListener("click", async (event) => {
+    if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
     }
+    event.preventDefault();
+    await sendDeskRequest({
+      method: "GET",
+      path: link.getAttribute("href"),
+      kind: link.dataset.deskJson,
+    });
   });
 });
 

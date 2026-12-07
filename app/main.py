@@ -1,3 +1,4 @@
+import hashlib
 import re
 import secrets
 from contextlib import asynccontextmanager
@@ -11,8 +12,17 @@ from fastapi.templating import Jinja2Templates
 from app import assistant, store, telemetry
 
 ROOT = Path(__file__).parent
+STATIC_ASSETS = ("style.css", "workshop.js")
 ACTORS = {"holly", "ivy"}
 RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def asset_version() -> str:
+    digest = hashlib.sha256()
+    for name in STATIC_ASSETS:
+        digest.update(name.encode("utf-8"))
+        digest.update((ROOT / "static" / name).read_bytes())
+    return digest.hexdigest()[:12]
 
 
 @asynccontextmanager
@@ -24,6 +34,14 @@ async def lifespan(_app):
 app = FastAPI(title="Operation Save Christmas", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 templates = Jinja2Templates(directory=ROOT / "templates")
+
+
+@app.middleware("http")
+async def disable_shell_and_static_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def actor_for(request):
@@ -48,6 +66,7 @@ def home(request: Request):
     actor = store.session_actor(request.cookies.get("north_pole_session"))
     return templates.TemplateResponse(request=request, name="index.html", context={
         "actor": actor,
+        "asset_version": asset_version(),
         "events": telemetry.events(),
         "fixtures": assistant.FIXTURES,
         "letters": assistant.LETTERS,
@@ -63,7 +82,7 @@ def login(actor: str = Form(...)):
     token = secrets.token_urlsafe(32)
     store.create_session(token, actor)
     response = RedirectResponse("/", status_code=303)
-    response.set_cookie("north_pole_session", token, httponly=True, samesite="strict")
+    response.set_cookie("north_pole_session", token, httponly=True, samesite="lax")
     return response
 
 
