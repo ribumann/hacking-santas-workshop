@@ -308,9 +308,11 @@ Write-Host 'Start only one execution at a time, with a fresh UUID:'
 Write-Host '$run = [guid]::NewGuid().ToString()'
 Write-Host "python infra/identity.py --subscription $sub --tenant $tenant --principal $principal"
 Write-Host "if (`$LASTEXITCODE -ne 0) { throw 'Selected identity changed' }"
-Write-Host "az containerapp job update --subscription $sub --resource-group $ResourceGroupName --name $jobName --set-env-vars `"RUN_ID=`$run`""
+Write-Host "az containerapp job update --subscription $sub --resource-group $ResourceGroupName --name $jobName --set-env-vars `"RUN_ID=`$run`" -o none"
+Write-Host "if (`$LASTEXITCODE -ne 0) { throw 'Job update failed' }"
 Write-Host "python infra/identity.py --subscription $sub --tenant $tenant --principal $principal"
 Write-Host "if (`$LASTEXITCODE -ne 0) { throw 'Selected identity changed' }"
 Write-Host "`$execution = az containerapp job start --subscription $sub --resource-group $ResourceGroupName --name $jobName --query name -o tsv"
+Write-Host "if (`$LASTEXITCODE -ne 0 -or -not `$execution) { throw 'Job start failed or returned no execution' }"
 Write-Host 'When that exact execution succeeds, while its replica/logs remain available:'
 Write-Host "uv run --group dev python infra/hq/preview.py --subscription $sub --tenant $tenant --principal $principal --storage-account $storage --run-id `$run --resource-group $ResourceGroupName --job-name $jobName --execution `$execution --target http://127.0.0.1:8000"

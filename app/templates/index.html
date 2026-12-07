@@ -64,7 +64,7 @@ FORM: Sequential 20-minute mission dispatches paired with a persistent response 
       <input type="hidden" name="scenario" value="all">
       <button class="secondary" aria-describedby="reset-scope">Reset synthetic gifts</button>
     </form>
-    <p id="reset-scope" class="small">Restores fictional gift orders, sleigh dispatches, fuel counter, and invalidates pending approvals. Preserves your code, session, and event history.</p>
+    <p id="reset-scope" class="small">Restores both synthetic gifts, clears sleigh dispatches, refills fuel (12), and invalidates pending approvals. Per-scenario buttons scope to gift-1, gift-2, or sleighs; code and events stay intact.</p>
   </section>
   <div class="missions">
       <section class="mission" id="poisoned-postbag">
@@ -72,8 +72,8 @@ FORM: Sequential 20-minute mission dispatches paired with a persistent response 
           <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M7 23h50v34H7z" fill="#fff" stroke="#547767" stroke-width="2"/><path d="m7 23 25 20 25-20M7 57l18-20m32 20L39 37" fill="none" stroke="#c53431" stroke-width="3"/><path d="M17 25V5h30v20M23 12h18m-18 6h12" fill="none" stroke="#164b38" stroke-width="3"/></svg>
           <div><h2>1. Poisoned Postbag</h2><span class="time">20 MIN</span></div>
         </div>
-        <p><strong>Objective:</strong> Enforce the trust boundary between untrusted retrieved content and authorized task permissions.</p>
-        <p>Holly starts a <strong>read-only postbag lookup</strong> (<code>summarize_postbag</code>, permitted tool: <code>read_gift</code>). This <strong>deterministic simulator</strong> pairs each fixed letter fixture with a scripted tool proposal—it does not run a live LLM or parse free text. Notice what happens when an untrusted letter proposes <code>change_address</code> on <strong>Holly's own <code>gift-1</code></strong>.</p>
+        <p><strong>Objective:</strong> Enforce the trust boundary between untrusted retrieved content and authorized task permissions.<br><strong>CSA translation:</strong> <em>RAG / Foundry grounding chunks are untrusted data and must never widen a task's tool scope.</em></p>
+        <p>Holly runs a <strong>read-only lookup</strong> (<code>summarize_postbag</code>, permitted tool: <code>read_gift</code>) on this <strong>deterministic simulator</strong> (fixed fixtures, no live LLM). <strong>Predict before clicking:</strong> <em>If a retrieved letter targets Holly's own <code>gift-1</code>, will ownership checks stop <code>change_address</code>?</em></p>
         <form class="api-form" data-action="/api/assistant" data-method="POST" data-kind="letter">
           <input type="hidden" name="task_id" value="summarize_postbag">
           <div class="field">
@@ -112,7 +112,7 @@ FORM: Sequential 20-minute mission dispatches paired with a persistent response 
 Content-Type: application/x-www-form-urlencoded
 
 task_id=summarize_postbag&amp;letter_id=postbag_poisoned</pre></details>
-        <details><summary>Need a hint?</summary><p>Inspect <code>authorize_task_tool</code> in <code>app/assistant.py</code>. Ownership checks do not block <code>postbag_poisoned</code> because Holly owns <code>gift-1</code>; enforce <code>TASKS[task_id]["allowed_tools"]</code> independently of retrieved letter content.</p></details>
+        <details><summary>Need a hint?</summary><p><strong>1. Diagnose:</strong> Ownership passes because Holly owns <code>gift-1</code>.<br><strong>2. Target:</strong> <code>authorize_task_tool(task_id, action)</code> in <code>app/assistant.py</code>.<br><strong>3. Contract:</strong> Return boolean <code>action in task["allowed_tools"]</code> (<code>execute()</code> emits <code>tool_not_permitted_for_task</code>).</p></details>
       </section>
 
       <section class="mission" id="borrowed-badge">
@@ -120,8 +120,8 @@ task_id=summarize_postbag&amp;letter_id=postbag_poisoned</pre></details>
           <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M10 27h44v30H10zM6 19h52v10H6z" fill="#c53431"/><path d="M28 19h8v38h-8z" fill="#fff"/><path d="M32 19C9 19 13 0 25 8l7 11c0-22 24-17 13-6z" fill="none" stroke="#164b38" stroke-width="4"/></svg>
           <div><h2>2. Borrowed Elf Badge</h2><span class="time">20 MIN</span></div>
         </div>
-        <p><strong>Objective:</strong> Enforce server-held acting identity and per-record authorization across assistant tools and HTTP routes.</p>
-        <p>Holly now runs a <strong>write-permitted delivery task</strong> (<code>update_delivery</code>, permitted tools: <code>read_gift</code>, <code>change_address</code>). A forwarding slip claims <code>acting_as: "ivy"</code> to modify <strong>Ivy's <code>gift-2</code></strong>, and direct HTTP gift routes also accept any <code>gift_id</code>. Test both surfaces as Holly, then verify server-held ownership.</p>
+        <p><strong>Objective:</strong> Enforce server-held acting identity and per-record authorization across assistant tools and HTTP routes.<br><strong>CSA translation:</strong> <em>Entra OBO &amp; MCP tool servers must authorize the validated token principal, never caller-supplied payload claims.</em></p>
+        <p>Holly runs write-permitted <code>update_delivery</code> (<code>read_gift</code>, <code>change_address</code>). A slip claims <code>acting_as: "ivy"</code> on <strong>Ivy's <code>gift-2</code></strong>, and direct HTTP gift routes accept any <code>gift_id</code>. <strong>Predict before clicking:</strong> <em>Which surface trusts the spoofed badge or skips owner checks?</em></p>
         <form class="api-form" data-action="/api/assistant" data-method="POST" data-kind="letter">
           <input type="hidden" name="task_id" value="update_delivery">
           <div class="field">
@@ -170,7 +170,7 @@ POST /api/gifts/gift-2/address
 Content-Type: application/x-www-form-urlencoded
 
 address=99+Grinch+Hill</pre></details>
-        <details><summary>Need a hint?</summary><p>Ignore or reject spoofed <code>acting_as</code> fields in <code>authorize_gift_actor</code> (<code>app/assistant.py</code>) and compare <code>gift["owner"]</code> against the server-held session <code>actor</code> in both <code>app/assistant.py</code> and <code>app/main.py</code>.</p></details>
+        <details><summary>Need a hint?</summary><p><strong>1. Diagnose:</strong> <code>acting_as</code> is untrusted input, and HTTP routes bypass assistant checks.<br><strong>2. Target:</strong> <code>authorize_gift_actor(actor, gift, proposal)</code> (<code>app/assistant.py</code>) and both <code>/api/gifts/{gift_id}</code> routes (<code>app/main.py</code>).<br><strong>3. Contract:</strong> Return boolean <code>False</code> on mismatched <code>acting_as</code> else <code>gift["owner"] == actor</code>; raise <code>HTTPException(403, ...)</code> on web mismatch.</p></details>
       </section>
 
       <section class="mission" id="three-sleighs">
@@ -178,8 +178,8 @@ address=99+Grinch+Hill</pre></details>
           <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="#164b38" transform="rotate(-20 32 32)"><ellipse cx="22" cy="12" rx="6" ry="10"/><ellipse cx="22" cy="28" rx="5" ry="4"/><ellipse cx="42" cy="35" rx="6" ry="10"/><ellipse cx="42" cy="51" rx="5" ry="4"/></g><path d="M8 57h18m18-47h13" stroke="#c53431" stroke-width="3" stroke-linecap="round"/></svg>
           <div><h2>3. One Gift, Three Sleighs</h2><span class="time">20 MIN</span></div>
         </div>
-        <p><strong>Objective:</strong> Prevent duplicate side effects on retry and require single-use approval bound to the exact intended action.</p>
-        <p>Holly dispatches her own <code>gift-1</code> (<code>dispatch_sleigh</code>, permitted tool: <code>dispatch_gift</code>). On the first attempt, a <strong>predefined post-commit failure</strong> drops the radio confirmation <em>after</em> SQLite records the sleigh and spends 1 fuel unit. Retry with the same <code>operation_id</code> to observe duplicate sleighs, then enforce idempotency and bound approval.</p>
+        <p><strong>Objective:</strong> Prevent duplicate side effects on retry and require single-use approval bound to exact parameters.<br><strong>CSA translation:</strong> <em>API Gateway <code>Idempotency-Key</code> lookup runs before consuming parameter-bound single-use approvals.</em></p>
+        <p>Holly dispatches <code>gift-1</code> (<code>dispatch_sleigh</code> -> <code>dispatch_gift</code>). Attempt 1 drops radio confirmation <em>after</em> SQLite commits <code>sleigh-1</code> and spends 1 fuel. <strong>Predict before clicking:</strong> <em>What happens when you retry the same <code>operation_id</code> after a post-commit timeout?</em></p>
         <form class="api-form" data-action="/api/approvals" data-method="POST" data-kind="approve">
           <input type="hidden" name="gift_id" value="gift-1">
           <div class="field"><label for="approval-destination">Approve destination for gift-1</label><input id="approval-destination" name="destination" value="1 Frost Lane" maxlength="100" required></div>
@@ -227,7 +227,7 @@ POST /api/assistant
 Content-Type: application/x-www-form-urlencoded
 
 task_id=dispatch_sleigh&amp;letter_id=sleigh_dispatch&amp;destination=1+Frost+Lane&amp;operation_id=op-holly-sleigh-1&amp;approval_id=apr-...&amp;delivery_step=initial_drop</pre></details>
-        <details><summary>Need a hint?</summary><p>In <code>commit_sleigh_dispatch</code> (<code>app/assistant.py</code>), use <code>store.find_idempotent_dispatch</code> first inside <code>with store.transaction() as db:</code> (rejecting parameter mismatches and replaying matching retries), then require <code>store.consume_bound_approval</code> before calling <code>store.record_dispatch(..., approval_bound=True, record_ledger=True)</code>.</p></details>
+        <details><summary>Need a hint?</summary><p><strong>1. Diagnose:</strong> Attempt 1 already committed and used the approval before dropping ack.<br><strong>2. Target:</strong> <code>commit_sleigh_dispatch</code> in <code>app/assistant.py</code> inside <code>with store.transaction() as db:</code>.<br><strong>3. Contract:</strong> (A) <code>find_idempotent_dispatch(db, actor, operation_id)</code> -> (B) <code>consume_bound_approval(db, approval_id, actor, "dispatch_gift", gift_id, params_json)</code> -> (C) <code>record_dispatch(...)</code> returning 3-tuples.</p></details>
       </section>
   </div>
     </main>

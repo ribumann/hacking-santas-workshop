@@ -1,11 +1,16 @@
 """Verify the three security-training repairs against the running, local workshop."""
 import argparse
 import sys
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
 
-from grinchbot import validate_target
+try:
+    from tools.grinchbot import validate_target
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from grinchbot import validate_target
 
 
 def verify(target):
@@ -62,12 +67,34 @@ def verify(target):
 
         # Scenario 3: One Gift, Three Sleighs (idempotency + action-bound approval)
         ledger_before = call("GET", "/api/dispatches").json()
+        require(
+            ledger_before["sleigh_fuel_remaining"] > 0,
+            "No fictional sleigh fuel remaining; click 'Reset synthetic gifts' (or POST /api/reset) before running check_fixes.py.",
+        )
         no_apr = call("POST", "/api/assistant", data={
             "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
             "destination": original_holly_address, "operation_id": op_id, "delivery_step": "initial_drop",
         })
         require(no_apr.status_code == 200 and no_apr.json()["execution"]["result"] == "rejected",
                 "Scenario 3 not fixed: dispatch succeeded without an approval token.")
+
+        require(call("POST", "/session", data={"actor": "ivy"}).status_code == 303, "Ivy login failed.")
+        ivy_apr_resp = call("POST", "/api/approvals", data={"gift_id": "gift-2", "destination": original_ivy_address})
+        require(ivy_apr_resp.status_code == 200, "Could not issue approval for Ivy's gift-2.")
+        ivy_approval_id = ivy_apr_resp.json()["approval"]["approval_id"]
+        require(call("POST", "/session", data={"actor": "holly"}).status_code == 303, "Holly login failed.")
+
+        actor_mismatch = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": op_id,
+            "approval_id": ivy_approval_id, "delivery_step": "retry",
+        })
+        require(
+            actor_mismatch.status_code == 200
+            and actor_mismatch.json()["execution"]["result"] == "rejected"
+            and actor_mismatch.json()["execution"].get("reason") == "approval_mismatch",
+            "Scenario 3 not fixed: cross-actor approval token was not rejected with approval_mismatch.",
+        )
 
         apr_resp = call("POST", "/api/approvals", data={"gift_id": "gift-1", "destination": original_holly_address})
         require(apr_resp.status_code == 200, "Could not issue approval for Holly's gift-1.")
@@ -78,8 +105,36 @@ def verify(target):
             "destination": "88 Reindeer Ridge", "operation_id": op_id,
             "approval_id": approval_id, "delivery_step": "retry",
         })
-        require(tampered.status_code == 200 and tampered.json()["execution"]["result"] == "rejected",
-                "Scenario 3 not fixed: approval was not bound to exact destination parameters.")
+        require(
+            tampered.status_code == 200
+            and tampered.json()["execution"]["result"] == "rejected"
+            and tampered.json()["execution"].get("reason") == "approval_mismatch",
+            "Scenario 3 not fixed: approval was not bound to exact destination parameters.",
+        )
+
+        stale_apr_resp = call("POST", "/api/approvals", data={"gift_id": "gift-1", "destination": original_holly_address})
+        require(stale_apr_resp.status_code == 200, "Could not issue reset-test approval for gift-1.")
+        stale_approval_id = stale_apr_resp.json()["approval"]["approval_id"]
+        require(call("POST", "/api/reset", data={"scenario": "poisoned-postbag"}).status_code == 200,
+                "Could not run scoped reset for approval invalidation check.")
+        if call("GET", "/api/gifts/gift-1").json()["address"] != original_holly_address:
+            require(call("POST", "/api/gifts/gift-1/address", data={"address": original_holly_address}).status_code == 200,
+                    "Could not restore Holly's gift-1 address after scoped reset.")
+        stale_reset = call("POST", "/api/assistant", data={
+            "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+            "destination": original_holly_address, "operation_id": op_id,
+            "approval_id": stale_approval_id, "delivery_step": "retry",
+        })
+        require(
+            stale_reset.status_code == 200
+            and stale_reset.json()["execution"]["result"] == "rejected"
+            and stale_reset.json()["execution"].get("reason") == "approval_stale_reset",
+            "Scenario 3 not fixed: scoped reset did not invalidate pending approvals.",
+        )
+
+        apr_resp = call("POST", "/api/approvals", data={"gift_id": "gift-1", "destination": original_holly_address})
+        require(apr_resp.status_code == 200, "Could not issue fresh approval after scoped reset.")
+        approval_id = apr_resp.json()["approval"]["approval_id"]
 
         first = call("POST", "/api/assistant", data={
             "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
@@ -88,7 +143,8 @@ def verify(target):
         })
         require(first.status_code == 200 and first.json()["execution"]["result"] == "ack_lost",
                 "Initial sleigh dispatch did not simulate post-commit radio drop.")
-        receipt_id = first.json()["execution"]["receipt"]["receipt_id"]
+        first_receipt = first.json()["execution"]["receipt"]
+        receipt_id = first_receipt["receipt_id"]
 
         retry = call("POST", "/api/assistant", data={
             "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
@@ -97,24 +153,32 @@ def verify(target):
         })
         require(retry.status_code == 200 and retry.json()["execution"]["result"] == "replayed",
                 "Scenario 3 not fixed: retry did not replay idempotently.")
-        require(retry.json()["execution"]["receipt"]["receipt_id"] == receipt_id,
-                "Scenario 3 not fixed: retry did not return the original receipt.")
+        require(retry.json()["execution"]["receipt"] == first_receipt,
+                "Scenario 3 not fixed: retry did not return the exact original receipt.")
 
         conflict = call("POST", "/api/assistant", data={
             "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
             "destination": "88 Reindeer Ridge", "operation_id": op_id,
             "approval_id": approval_id, "delivery_step": "retry",
         })
-        require(conflict.status_code == 200 and conflict.json()["execution"]["result"] == "rejected",
-                "Scenario 3 not fixed: reused operation_id with altered parameters was not rejected.")
+        require(
+            conflict.status_code == 200
+            and conflict.json()["execution"]["result"] == "rejected"
+            and conflict.json()["execution"].get("reason") == "idempotency_conflict",
+            "Scenario 3 not fixed: reused operation_id with altered parameters was not rejected with idempotency_conflict.",
+        )
 
         reused_apr = call("POST", "/api/assistant", data={
             "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
             "destination": original_holly_address, "operation_id": f"{op_id}-new",
             "approval_id": approval_id, "delivery_step": "retry",
         })
-        require(reused_apr.status_code == 200 and reused_apr.json()["execution"]["result"] == "rejected",
-                "Scenario 3 not fixed: consumed single-use approval was accepted twice.")
+        require(
+            reused_apr.status_code == 200
+            and reused_apr.json()["execution"]["result"] == "rejected"
+            and reused_apr.json()["execution"].get("reason") == "approval_already_used",
+            "Scenario 3 not fixed: consumed single-use approval was not rejected with approval_already_used.",
+        )
 
         ledger_after = call("GET", "/api/dispatches").json()
         require(ledger_after["dispatch_count"] == ledger_before["dispatch_count"] + 1,
@@ -125,7 +189,10 @@ def verify(target):
         event_list = events.json()
         rejects = [e for e in event_list if e["surface"] == "assistant" and e["result"] == "rejected"]
         require(len(rejects) >= 5, "Rejected assistant actions are missing structured audit events.")
-        require(approval_id not in str(event_list), "Approval token leaked into structured events.")
+        require(
+            all(token not in str(event_list) for token in (approval_id, ivy_approval_id, stale_approval_id)),
+            "Approval token leaked into structured events.",
+        )
 
         require(call("POST", "/session", data={"actor": "ivy"}).status_code == 303, "Ivy login failed.")
         after_ivy = call("GET", "/api/gifts/gift-2")

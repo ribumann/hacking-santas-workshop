@@ -147,18 +147,26 @@ def main():
         print(f"Uploaded {len(events)} workshop event(s); batch {batch_id}", flush=True)
     else:
         print("Query only; nothing uploaded.", flush=True)
-    query = f'SantaWorkshop_CL | where BatchId == "{batch_id}" | summarize Events=count()'
+    query = (
+        f'SantaWorkshop_CL | where BatchId == "{batch_id}" '
+        f'| summarize Events=count(), MatchingRun=countif(RunId == "{args.run_id}")'
+    )
     deadline = time.monotonic() + args.timeout
     while time.monotonic() < deadline:
         result = json.loads(request(
             f"https://api.loganalytics.azure.com/v1/workspaces/{workspace}/query",
             token("https://api.loganalytics.io", sub, tenant, principal), {"query": query}))
         rows = result["tables"][0]["rows"]
-        if rows and rows[0][0] > len(events):
-            raise ValueError("Batch has more rows than expected; investigate duplicate ingestion")
-        if rows and rows[0][0] == len(events):
-            print("KQL confirmed", rows[0][0], "event(s)")
-            return
+        if rows:
+            total = rows[0][0]
+            matching = rows[0][1] if len(rows[0]) > 1 else total
+            if total > 0 and matching != total:
+                raise ValueError(f"Batch {batch_id} RunId does not match --run-id {args.run_id}")
+            if total > len(events):
+                raise ValueError("Batch has more rows than expected; investigate duplicate ingestion")
+            if total == len(events) and matching == len(events):
+                print("KQL confirmed", total, "event(s)")
+                return
         time.sleep(min(5, max(0, deadline - time.monotonic())))
     raise TimeoutError(f"Batch {batch_id} not confirmed; use --query-batch {batch_id} with the same source/run, "
                        "not another upload. Check ingestion, query permissions and workspace target")

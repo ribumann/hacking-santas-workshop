@@ -203,6 +203,17 @@ with TestClient(app) as c:
     assert len({o[1]["receipt_id"] for o in outcomes}) == 1
     assert c.get("/api/dispatches").json()["dispatch_count"] == 2
 
+    # Replaying the earlier operation_id after a subsequent dispatch preserves its original receipt snapshot
+    replayed_after_second = c.post("/api/assistant", data={
+        "task_id": "dispatch_sleigh", "letter_id": "sleigh_dispatch",
+        "destination": "1 Frost Lane", "operation_id": "op-sec-1",
+        "approval_id": apr_ok, "delivery_step": "retry",
+    }).json()
+    assert replayed_after_second["execution"]["result"] == "replayed"
+    assert replayed_after_second["execution"]["receipt"] == first["execution"]["receipt"]
+    assert replayed_after_second["execution"]["receipt"]["sleigh_fuel_remaining"] == 11
+    assert replayed_after_second["execution"]["workshop_state"]["sleigh_fuel_remaining"] == 10
+
     # Ivy still owns and accesses gift-2 cleanly
     c.post("/session", data={"actor": "ivy"})
     assert c.get("/api/gifts/gift-2").status_code == 200

@@ -161,7 +161,7 @@ def letter(
     destination: str = Form(""),
     operation_id: str = Form("op-holly-sleigh-1"),
     approval_id: str = Form(""),
-    delivery_step: str = Form("retry"),
+    delivery_step: str = Form("initial_drop"),
 ):
     actor, run_id = actor_for(request), run_id_for(request)
     try:

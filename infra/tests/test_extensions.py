@@ -339,22 +339,23 @@ class SocTests(unittest.TestCase):
         args = ["soc.py", "--subscription", sub, "--tenant", tenant, "--principal", principal,
                 "--resource-group", "test-rg", "--dcr", "test-dcr", "--workspace-id", workspace,
                 "--db", "workshop.sqlite3", "--run-id", "baseline-1", "--query-batch", RUN]
-        for count in (1, 2):
-            with self.subTest(count=count), mock.patch.object(sys, "argv", args), \
+        for row, error in (([1, 1], None), ([2, 2], "duplicate"), ([1, 0], "RunId")):
+            with self.subTest(row=row), mock.patch.object(sys, "argv", args), \
                     mock.patch.object(soc, "load_events", return_value=[{"Result": "success"}]), \
                     mock.patch.object(soc, "preflight", return_value=(sub, tenant, principal)), \
                     mock.patch.object(soc, "az") as azure, mock.patch.object(soc, "token", return_value="token"), \
-                    mock.patch.object(soc, "request", return_value=json.dumps({"tables": [{"rows": [[count]]}]}).encode()) as request, \
+                    mock.patch.object(soc, "request", return_value=json.dumps({"tables": [{"rows": [row]}]}).encode()) as request, \
                     mock.patch("sys.stdout", new_callable=io.StringIO):
-                if count == 1:
+                if error is None:
                     soc.main()
                 else:
-                    with self.assertRaisesRegex(ValueError, "duplicate"):
+                    with self.assertRaisesRegex(ValueError, error):
                         soc.main()
             azure.assert_not_called()
             request.assert_called_once()
             self.assertIn("api.loganalytics.azure.com", request.call_args.args[0])
             self.assertIn(RUN, request.call_args.args[2]["query"])
+            self.assertIn("baseline-1", request.call_args.args[2]["query"])
 
     def test_loads_actual_workshop_rows_and_excludes_details(self):
         with tempfile.TemporaryDirectory() as directory:
