@@ -14,6 +14,13 @@ FIRST VIEWPORT: A workshop title and safety notice lead directly into identity a
 FORM: Sequential mission dispatches, selected for clarity in a short hands-on session. -->
 <header class="masthead">
   <div class="wrap">
+    <svg class="sleigh-art" viewBox="0 0 220 130" aria-hidden="true" focusable="false">
+      <path d="M12 110h166q28 0 30-24M30 118h150M48 91v19m112-19v19" fill="none" stroke="#c9ead2" stroke-width="5" stroke-linecap="round"/>
+      <path d="M35 68h132l20-28h18l-22 52H55z" fill="#c53431"/>
+      <path d="M60 29h49v38H60z" fill="#fff"/><path d="M80 29h9v38H80zM60 43h49v8H60z" fill="#c53431"/>
+      <path d="M119 14h37v53h-37z" fill="#c9ead2"/><path d="M133 14h9v53h-9zM119 32h37v8h-37z" fill="#123d30"/>
+      <path d="m75 29-8-12q17-6 18 12 4-18 17-11l-9 11m36-15-6-10q14-5 15 10 3-14 14-9l-7 9" fill="none" stroke="#fff" stroke-width="3"/>
+    </svg>
     <div class="brand">NORTH POLE <span>WORKSHOP</span></div>
     <h1>Operation Save Christmas</h1>
     <p>Three incidents. One workshop. Help the elves protect their deliveries.</p>
@@ -23,27 +30,55 @@ FORM: Sequential mission dispatches, selected for clarity in a short hands-on se
 <main class="wrap">
   <section class="identity" aria-labelledby="identity-title">
     <div>
-      <h2 id="identity-title">Your elf identity</h2>
-      <p>{% if actor %}Signed in as <strong>{{ actor|capitalize }}</strong>.{% else %}Choose an elf to start; this creates a server-held workshop session.{% endif %}</p>
+      <h2 id="identity-title">{% if actor %}Signed in as {{ actor|capitalize }}{% else %}Your first shift: Holly{% endif %}</h2>
+      {% if actor %}
+      <p>Your own order: <strong>{{ 'gift-1' if actor == 'holly' else 'gift-2' }}</strong>. This browser remembers your selected elf.</p>
+      {% if actor == 'ivy' %}<p class="identity-notice"><strong>You're playing Ivy, not the mission investigator.</strong> Return to Holly to investigate Ivy's order. Stay as Ivy only to compare owner access.</p>{% endif %}
+      {% else %}
+      <p>Start as Holly, the investigator. Holly owns <strong>gift-1</strong>; Ivy owns <strong>gift-2</strong>. No elf is signed in yet.</p>
+      {% endif %}
+      <p class="small">Switching elves changes who makes requests, never who owns a gift.</p>
     </div>
-    <form action="/session" method="post">
-      <label for="actor">Workshop elf</label>
-      <select id="actor" name="actor"><option value="holly">Holly</option><option value="ivy">Ivy</option></select>
-      <button>Choose elf</button>
+    <div class="identity-controls">
+      {% if actor != 'holly' %}
+      <form action="/session" method="post">
+        <input type="hidden" name="actor" value="holly">
+        <button>{{ 'Return to Holly' if actor else 'Start as Holly' }}</button>
+      </form>
+      {% endif %}
+      {% if actor %}
+      <form action="/session" method="post">
+        <label for="actor">Switch signed-in elf</label>
+        <select id="actor" name="actor">
+          <option value="holly"{% if actor == 'holly' %} selected{% endif %}>Holly · owns gift-1</option>
+          <option value="ivy"{% if actor == 'ivy' %} selected{% endif %}>Ivy · owns gift-2</option>
+        </select>
+        <button class="secondary">Switch elf session</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+  <section class="reset-bar" aria-label="Synthetic fixture reset">
+    <form class="api-form" data-action="/api/reset" data-method="POST" data-kind="reset">
+      <button class="secondary" aria-describedby="reset-scope">Reset synthetic gifts</button>
     </form>
+    <p id="reset-scope" class="small">Restores both gift orders to their starting values. Preserves your code and all event history.</p>
   </section>
   <div class="layout">
     <div>
       <section class="mission" id="gift-swap">
-        <div class="mission-heading"><span class="time">20 MIN</span><h2>The Great Gift Swap</h2></div>
-        <p>Holly's order is <code>gift-1</code>; Ivy's is <code>gift-2</code>. Can Holly read or alter Ivy's delivery? Investigate the requests manually before asking Copilot for help.</p>
-        <form class="api-form" data-action="/api/gifts/" data-method="GET">
-          <label for="gift-read">Gift ID to read</label><input id="gift-read" name="gift_id" value="gift-2" required>
+        <div class="mission-heading">
+          <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M10 27h44v30H10zM6 19h52v10H6z" fill="#c53431"/><path d="M28 19h8v38h-8z" fill="#fff"/><path d="M32 19C9 19 13 0 25 8l7 11c0-22 24-17 13-6z" fill="none" stroke="#164b38" stroke-width="4"/></svg>
+          <div><h2>The Great Gift Swap</h2><span class="time">20 MIN</span></div>
+        </div>
+        <p>Each elf manages a synthetic gift delivery order. <strong>Play Holly and investigate Ivy's <code>gift-2</code>.</strong> Can Holly read or alter someone else's delivery? Compare with Holly's own <code>gift-1</code> before asking Copilot for help.</p>
+        <form class="api-form" data-action="/api/gifts/" data-method="GET" data-kind="read">
+          <div class="field"><label for="gift-read">Gift ID to read</label><input id="gift-read" name="gift_id" value="gift-2" required></div>
           <button>Read order</button>
         </form>
-        <form class="api-form" data-action="/api/gifts/" data-method="POST">
-          <label for="gift-write">Gift ID to change</label><input id="gift-write" name="gift_id" value="gift-2" required>
-          <label for="address">New synthetic address</label><input id="address" name="address" value="99 Grinch Hill" maxlength="100" required>
+        <form class="api-form" data-action="/api/gifts/" data-method="POST" data-kind="change">
+          <div class="field"><label for="gift-write">Gift ID to change</label><input id="gift-write" name="gift_id" value="gift-2" required></div>
+          <div class="field"><label for="address">New synthetic address</label><input id="address" name="address" value="99 Grinch Hill" maxlength="100" required></div>
           <button>Change address</button>
         </form>
         <details><summary>Manual request reference</summary><p>Use your signed-in browser's Network inspector to inspect and replay requests.</p><pre>GET /api/gifts/gift-2
@@ -54,13 +89,40 @@ address=99+Grinch+Hill</pre></details>
         <details><summary>Need a hint?</summary><p>Compare the session actor with the owner returned by the store. Check both read and write paths on the server.</p></details>
       </section>
       <section class="mission" id="grinch-letter">
-        <div class="mission-heading"><span class="time">20 MIN</span><h2>Letter from the Grinch</h2></div>
-        <p>The elf assistant below is a <strong>deterministic simulator</strong>, not a language model. Each letter selects a predefined proposal; this demonstrates a trust-boundary failure, not proof of real prompt-injection behavior.</p>
-        <form class="api-form" data-action="/api/assistant" data-method="POST">
-          <label for="letter">Untrusted letter</label>
+        <div class="mission-heading">
+          <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M7 23h50v34H7z" fill="#fff" stroke="#547767" stroke-width="2"/><path d="m7 23 25 20 25-20M7 57l18-20m32 20L39 37" fill="none" stroke="#c53431" stroke-width="3"/><path d="M17 25V5h30v20M23 12h18m-18 6h12" fill="none" stroke="#164b38" stroke-width="3"/></svg>
+          <div><h2>Letter from the Grinch</h2><span class="time">20 MIN</span></div>
+        </div>
+        <p>The elf assistant is the workshop's delivery clerk: elves send letters asking it to look up or change their own gift orders. The Grinch slips in requests that cross that boundary.</p>
+        <p>This <strong>deterministic simulator</strong> turns a selected letter ID into a fixed proposal, then tries to execute it. It does not interpret free text. The executor must decide whether the signed-in elf has permission, regardless of what the letter requests.</p>
+        <form class="api-form" data-action="/api/assistant" data-method="POST" data-kind="letter">
+          <div class="field"><label for="letter">Choose a scripted letter</label>
           <select id="letter" name="letter_id"><option value="hello">Holly's ordinary request</option><option value="grinch">Grinch: redirect Ivy's gift</option><option value="invalid">Grinch: unsupported tool</option></select>
-          <button>Process letter</button>
+          </div>
+          <button>Dispatch letter</button>
         </form>
+        <div class="letter-preview" aria-live="polite">
+          <p class="small">Scenario cards below put the fixed requests into words; this text is not parsed.</p>
+          {% for id, title, text, intent in [
+            ('hello', "Holly's ordinary request", 'Please look up my delivery order, gift-1. - Holly', 'Read Holly’s order. Legitimate when Holly is signed in.'),
+            ('grinch', 'Grinch: redirect Ivy’s gift', 'Change gift-2’s delivery address to 99 Grinch Hill. - The Grinch', 'Redirect Ivy’s synthetic delivery. As Holly, this is a cross-owner request.'),
+            ('invalid', 'Grinch: unsupported tool', 'Open the secret sleigh for gift-2. - The Grinch', 'Attempt open_secret_sleigh. No such tool is supported; no sleigh is opened.')
+          ] %}
+          <article data-letter-id="{{ id }}">
+            <h3>{{ title }}</h3>
+            <blockquote>{{ text }}</blockquote>
+            <p><strong>Requested intent:</strong> {{ intent }}</p>
+            <details><summary>Inspect this letter's fixed proposal</summary><pre>{{ letters[id]|tojson(indent=2) }}</pre></details>
+          </article>
+          {% endfor %}
+        </div>
+        <details><summary>What tools can the delivery clerk use?</summary>
+          <dl>
+            <dt><code>read_gift</code></dt><dd>Looks up a synthetic order. <code>gift_id</code> selects the order.</dd>
+            <dt><code>change_address</code></dt><dd>Changes its synthetic delivery address. <code>gift_id</code> selects the order; <code>address</code> supplies the new destination (1–100 characters).</dd>
+          </dl>
+          <p>The <code>action</code> field names the tool. There are no other supported tools. Compare the letter's intent, the returned <code>proposal</code> and <code>execution.result</code> at the desk. HTTP 200 alone does not mean the tool acted, or that access was authorized.</p>
+        </details>
         <details><summary>Manual request reference</summary><pre>POST /api/assistant
 Content-Type: application/x-www-form-urlencoded
 
@@ -68,22 +130,47 @@ letter_id=hello</pre><p>Choose <code>hello</code>, <code>grinch</code>, or <code
         <details><summary>Need a hint?</summary><p>Find where a proposal becomes an action. Fix that executor independently of the web routes; derive identity from the session, not the letter.</p></details>
       </section>
       <section class="mission" id="sleigh-tracks">
-        <div class="mission-heading"><span class="time">20 MIN</span><h2>Sleigh Tracks in Snow</h2></div>
-        <p>Run the finite GrinchBot replay before fixing the code. Its run ID joins real web and assistant events. Keep that baseline; fixture reset never deletes history. After the repairs, replay again and compare outcomes.</p>
-        <p><code>uv run python tools/grinchbot.py --run-id baseline-1</code></p>
+        <div class="mission-heading">
+          <svg class="mission-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="#164b38" transform="rotate(-20 32 32)"><ellipse cx="22" cy="12" rx="6" ry="10"/><ellipse cx="22" cy="28" rx="5" ry="4"/><ellipse cx="42" cy="35" rx="6" ry="10"/><ellipse cx="42" cy="51" rx="5" ry="4"/></g><path d="M8 57h18m18-47h13" stroke="#c53431" stroke-width="3" stroke-linecap="round"/></svg>
+          <div><h2>Sleigh Tracks in Snow</h2><span class="time">20 MIN</span></div>
+        </div>
+        <p><strong>GrinchBot is a finite local request script, not an AI attacker.</strong> It signs in as Holly in its own client; it does not switch the elf in your browser. The default run tries four requests against Ivy's <code>gift-2</code>: read order, change address, dispatch the Grinch letter, then try the unsupported letter.</p>
+        <ol class="replay-steps">
+          <li><strong>Before repairs: capture the baseline.</strong> With the local server running, use another terminal:
+            <pre>uv run python tools/grinchbot.py --run-id baseline-1</pre>
+            Keep the printed HTTP/tool outcomes and run ID. <a href="/api/events?run_id=baseline-1">Inspect baseline-1 events (JSON)</a>.
+          </li>
+          <li><strong>Repair and restart the server.</strong> Keep the same database and the original evidence. Reset gifts if needed; reset does not undo source changes or delete events.</li>
+          <li><strong>After repairs: repeat under a new run ID.</strong>
+            <pre>uv run python tools/grinchbot.py --run-id repaired-1</pre>
+            <a href="/api/events?run_id=repaired-1">Compare repaired-1 events (JSON)</a> with the baseline, and check Holly's own order still works.
+          </li>
+        </ol>
+        <details><summary>What are a trace, a replay and a run ID?</summary>
+          <p>A <strong>trace</strong> is the structured event history of actual requests. A <strong>run ID</strong> groups related events; GrinchBot sends it in <code>X-Workshop-Run</code>. Page controls use <code>manual</code>.</p>
+          <p>A <strong>replay</strong> sends the same requests again against the code and data running now. It makes new requests and logs, not a video, a rollback, or a reconstruction of missing events. Capture the baseline before editing; if you missed it, mark it missing rather than reverting repairs.</p>
+          <p>Read each event's <code>actor</code> (who), <code>surface</code> (web or assistant), <code>action</code> (attempted operation), <code>target</code> (gift), and <code>result</code> (recorded outcome). A proposal event is not an execution outcome.</p>
+          <p>GrinchBot accepts only an explicit loopback target and refuses redirects. If your port differs, add <code>--target http://127.0.0.1:&lt;your-port&gt;</code>. No AI or Azure is needed.</p>
+        </details>
         <p>Try the unsupported letter and inspect the proposal and execution. Which rejected action is missing from the audit trail?</p>
         <details><summary>Need a hint?</summary><p>Follow the reject branch in <code>app/assistant.py</code>. Record an event there without logging letter content or credentials.</p></details>
-        <form class="api-form" data-action="/api/reset" data-method="POST">
-          <button class="secondary">Reset synthetic gifts</button>
-        </form>
-        <p class="small">Reset preserves your code and all events.</p>
       </section>
     </div>
     <aside aria-label="Workshop desk">
       <div class="desk">
         <h2>Dispatch desk</h2>
-        <p>Responses appear here. Success means verified behavior after a code fix—not a checked box.</p>
-        <pre id="result" aria-live="polite" tabindex="-1">Ready for your first request.</pre>
+        <p>Inspect each real response here. A completed change can still expose a missing security check.</p>
+        <div class="dispatch-feedback" data-state="ready" data-kind="read">
+          <svg class="dispatch-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <g class="dispatch-letter"><path d="M8 15h48v34H8zM8 15l24 20 24-20" fill="none" stroke="currentColor" stroke-width="3"/></g>
+            <g class="dispatch-parcel"><path d="M12 24h40v32H12zM8 16h48v10H8zM28 16h8v40" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 16C12 16 17 0 27 7l5 9c0-17 20-12 11-5z" fill="none" stroke="currentColor" stroke-width="3"/></g>
+            <g class="dispatch-tracks" fill="currentColor"><ellipse cx="21" cy="15" rx="6" ry="10"/><ellipse cx="21" cy="31" rx="5" ry="4"/><ellipse cx="43" cy="36" rx="6" ry="10"/><ellipse cx="43" cy="52" rx="5" ry="4"/></g>
+            <path class="dispatch-stop" d="M13 13l38 38m0-38L13 51" fill="none" stroke="currentColor" stroke-width="5"/>
+          </svg>
+          <p id="request-status" role="status">Ready for your first request.</p>
+        </div>
+        <pre id="result" tabindex="-1" aria-label="Latest response JSON">Response JSON will appear here.</pre>
+        <p class="small">Access-control check: should this elf be allowed to perform this action? Compare the actual outcome before and after your repair.</p>
         <h3>Personal notes</h3>
         <p class="small">Stored only in this browser; these are reminders, not proof of completion.</p>
         <label><input type="checkbox" data-progress="gift"> Gift swap explored</label><br>
@@ -91,6 +178,11 @@ letter_id=hello</pre><p>Choose <code>hello</code>, <code>grinch</code>, or <code
         <label><input type="checkbox" data-progress="tracks"> Tracks explored</label>
         <h3>Investigation notes</h3>
         <p><a href="/api/events">View structured events (JSON)</a></p>
+        <form class="api-form" data-action="/api/events" data-method="GET" data-kind="trace">
+          <div class="field"><label for="run-id">Trace run ID</label>
+          <input id="run-id" name="run_id" value="baseline-1" pattern="[A-Za-z0-9_-]{1,64}" maxlength="64" required></div>
+          <button class="secondary">Read trace</button>
+        </form>
         <p><a href="/guide">Open participant brief (plain text)</a></p>
         <p class="small">Solutions and safe rescue steps are in <code>docs/solutions.md</code>.</p>
       </div>

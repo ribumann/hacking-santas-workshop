@@ -75,6 +75,42 @@ def test_home_accessible_without_session(client):
     assert "Participant mission brief" in guide.text
 
 
+def test_home_identity_agrees_with_retained_server_session(client):
+    fresh = client.get("/")
+    assert "Start as Holly" in fresh.text
+    assert "No elf is signed in yet" in fresh.text
+    assert "set-cookie" not in fresh.headers
+    assert "north_pole_session" not in client.cookies
+
+    sign_in(client)
+    holly_token = client.cookies["north_pole_session"]
+    holly = client.get("/")
+    assert "Signed in as Holly" in holly.text
+    assert '<option value="holly" selected>' in holly.text
+    assert "Start as Holly" not in holly.text
+
+    sign_in(client, "ivy")
+    ivy_token = client.cookies["north_pole_session"]
+    assert ivy_token != holly_token
+    for path in ("/", "/?actor=holly"):
+        ivy = client.get(path)
+        assert "Signed in as Ivy" in ivy.text
+        assert '<option value="ivy" selected>' in ivy.text
+        assert '<option value="holly" selected>' not in ivy.text
+        assert "Return to Holly" in ivy.text
+        assert "set-cookie" not in ivy.headers
+        assert client.cookies["north_pole_session"] == ivy_token
+    assert store.get_gift("gift-1")["owner"] == "holly"
+    assert store.get_gift("gift-2")["owner"] == "ivy"
+
+    sign_in(client)
+    assert "Signed in as Holly" in client.get("/").text
+    client.cookies.clear()
+    client.cookies.set("north_pole_session", "holly")
+    assert "No elf is signed in yet" in client.get("/").text
+    assert client.get("/api/gifts/gift-1").status_code == 401
+
+
 def test_replay_stops_on_redirect():
     paths = []
 
