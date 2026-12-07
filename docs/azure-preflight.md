@@ -2,9 +2,9 @@
 
 **Purpose:** prepare a cloud sandbox you control, understand its trust boundaries,
 and discover permission/policy/network blockers before they consume workshop time.
-This module is optional pre-work for modules 4/5, not a prerequisite for modules
-1-3. The two-hour agenda and its 60-minute core remain unchanged. Full extensions
-are self-paced afterward; the final 15 minutes can instead replace the demo with
+This module is optional pre-work for modules 4/5, not a prerequisite for scenarios
+1–3. The two-hour agenda and its 60-minute core remain unchanged. Full extensions
+are self-paced afterward; the final 10 minutes (`110–120 min`) can instead replace the demo with
 one preflighted HQ review or already-ingested KQL query, not both complete labs.
 There is no extra mandatory session duration.
 

@@ -1,4 +1,6 @@
-// Replace both batch IDs with the IDs printed by the two exports.
+// Replace both batch IDs with the IDs printed by the baseline and repaired exports.
+// Compare Poisoned Postbag (change_address on gift-1), Borrowed Elf Badge (gift-2),
+// and One Gift, Three Sleighs (dispatch_gift ack_lost/success vs rejected/replayed).
 let BaselineBatch = '<baseline-batch-uuid>';
 let RepairedBatch = '<repaired-batch-uuid>';
 SantaWorkshop_CL

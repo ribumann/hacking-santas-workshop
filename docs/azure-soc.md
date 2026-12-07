@@ -1,12 +1,12 @@
 # Optional Module 5: North Pole SOC
 
-**Participant hands-on extension after mission 3.** Learn to project private
+**Participant hands-on extension after Scenario 3.** Learn to project private
 application evidence into a deliberately small cloud schema, distinguish
 ingestion from detection, and investigate actual before/after outcomes with
 KQL. Module 4 is not required. Complete [Module 0](azure-preflight.md) before the
 timed workshop if choosing cloud work; full investigation is self-paced after
 the unchanged core. A pre-ingested query can replace the final demo, but
-provisioning and ingestion latency are not promised to fit those 15 minutes.
+provisioning and ingestion latency are not promised to fit those 10 minutes (`110–120 min`).
 
 ## What you deploy and what crosses the boundary
 
@@ -62,9 +62,9 @@ See Module 0 for provider/capacity checks, costs and unknown-outcome handling.
 ## Preserve two real runs
 
 Capture `baseline-1` **before** core edits. Complete the three repairs, restart
-the same loopback server and generate `repaired-1` as in
-[mission 3](missions.md#3-sleigh-tracks-in-snow--minutes-4060). Both are stored
-in the same database. Reset restores gifts, not code/events; never revert fixes
+the same loopback server, and generate `repaired-1` as in
+[missions](missions.md#replay-and-independent-verification). Both are stored
+in the same database. Reset restores fixtures, not code/events; never revert fixes
 to obtain a missing baseline. If you missed it, finish the repaired-only
 investigation and mark baseline comparison incomplete. A future fresh private
 checkout can produce a new real baseline; do not fabricate one.
@@ -81,12 +81,14 @@ uv run python infra/soc/soc.py --db $db --run-id repaired-1 --preview
 ```
 
 **Checkpoint:** inspect the exact printed field projection locally before
-consenting to upload. With the untouched core baseline's four-scenario replay,
-expect **5 rows**, including successful cross-owner web/executor actions and
-the unsupported action's proposal but no rejected execution event. With the
-complete standard repairs, expect **6 rows**, including two web denials,
-two assistant proposals and two assistant rejections. These are expected
-checkpoints, not fabricated cloud results; your actual rows are authoritative.
+consenting to upload. With the untouched core baseline's 7-step GrinchBot replay,
+expect **12 rows**, including cross-owner web reads/writes on `gift-2`, successful
+`postbag-poison` (`gift-1`) and `badge-assistant` (`gift-2`) writes, `ack_lost` plus
+duplicate `success` sleigh dispatches on `gift-1`, and the rejected unsupported tool.
+With the complete standard repairs, expect **12 rows**, where both cross-owner web
+actions are `denied` and all five unauthorized/unapproved assistant proposals are
+`rejected`. These are expected checkpoints, not fabricated cloud results; your actual
+rows are authoritative.
 Extra requests under those IDs can change counts. Unknown/off-catalog values,
 missing/empty sources and over-limit runs fail without uploading.
 

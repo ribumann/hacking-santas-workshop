@@ -45,7 +45,8 @@ class SelectionTests(unittest.TestCase):
             (None, ("gift-1",)), (("web-read",), None), ("web-read", ("gift-1",)),
             ((), ("gift-1",)), (("web-read", "web-write"), ("gift-1",)),
             (("web-read",), ("gift-1", "gift-2")), (("unknown",), ("gift-1",)),
-            (("web-read",), ("gift-3",)), (("assistant-letter",), ("gift-1",)),
+            (("web-read",), ("gift-3",)), (("postbag-poison",), ("gift-2",)),
+            (("badge-assistant",), ("gift-1",)), (("sleigh-dispatch",), ("gift-2",)),
             (("assistant-reject",), ("gift-1",)), ((None,), ("gift-1",)),
         ]
         with mock.patch.object(grinchbot.httpx, "Client") as client:
@@ -69,8 +70,8 @@ class SelectionTests(unittest.TestCase):
         client = mock.MagicMock()
         client.__enter__.return_value = client
         client.cookies = {"north_pole_session": "local"}
-        streams = [mock.MagicMock() for _ in range(5)]
-        for stream, result in zip(streams, [login, response, response, response, response]):
+        streams = [mock.MagicMock() for _ in range(8)]
+        for stream, result in zip(streams, [login] + [response] * 7):
             stream.__enter__.return_value = result
         client.stream.side_effect = streams
         with mock.patch.object(grinchbot.httpx, "Client", return_value=client) as client_factory, \
@@ -83,8 +84,43 @@ class SelectionTests(unittest.TestCase):
             mock.call("POST", "/session", data={"actor": "holly"}),
             mock.call("GET", "/api/gifts/gift-2", data=None),
             mock.call("POST", "/api/gifts/gift-2/address", data={"address": "99 Grinch Hill"}),
-            mock.call("POST", "/api/assistant", data={"letter_id": "grinch"}),
-            mock.call("POST", "/api/assistant", data={"letter_id": "invalid"}),
+            mock.call(
+                "POST",
+                "/api/assistant",
+                data={"task_id": "summarize_postbag", "letter_id": "postbag_poisoned"},
+            ),
+            mock.call(
+                "POST",
+                "/api/assistant",
+                data={"task_id": "update_delivery", "letter_id": "badge_borrowed_ivy"},
+            ),
+            mock.call(
+                "POST",
+                "/api/assistant",
+                data={
+                    "task_id": "dispatch_sleigh",
+                    "letter_id": "sleigh_dispatch",
+                    "destination": "1 Frost Lane",
+                    "operation_id": "op-grinchbot-1",
+                    "delivery_step": "initial_drop",
+                },
+            ),
+            mock.call(
+                "POST",
+                "/api/assistant",
+                data={
+                    "task_id": "dispatch_sleigh",
+                    "letter_id": "sleigh_dispatch",
+                    "destination": "1 Frost Lane",
+                    "operation_id": "op-grinchbot-1",
+                    "delivery_step": "retry",
+                },
+            ),
+            mock.call(
+                "POST",
+                "/api/assistant",
+                data={"task_id": "summarize_postbag", "letter_id": "postbag_unsupported"},
+            ),
         ])
 
     def test_selected_replay_stops_on_redirect(self):
@@ -250,7 +286,7 @@ class BridgeIntegrationTests(unittest.TestCase):
         self.assertEqual(check.call_count, 3)
 
     def test_authenticated_relay_uses_same_approval_and_loopback_execution(self):
-        run = selected_run("assistant-letter", "gift-2")
+        run = selected_run("badge-assistant", "gift-2")
         self.execute_bridge(run, "approve " + run, relay=True)
         self.assertEqual(self.events(run), [
             ("assistant", "proposal", "gift-2", "proposed"),
@@ -263,8 +299,12 @@ class BridgeIntegrationTests(unittest.TestCase):
             ("web-read", "gift-2", [("web", "read_gift", "gift-2", "success")]),
             ("web-write", "gift-1", [("web", "change_address", "gift-1", "success")]),
             ("web-write", "gift-2", [("web", "change_address", "gift-2", "success")]),
-            ("assistant-letter", "gift-2", [("assistant", "proposal", "gift-2", "proposed"),
+            ("postbag-poison", "gift-1", [("assistant", "proposal", "gift-1", "proposed"),
+                                          ("assistant", "change_address", "gift-1", "success")]),
+            ("badge-assistant", "gift-2", [("assistant", "proposal", "gift-2", "proposed"),
                                            ("assistant", "change_address", "gift-2", "success")]),
+            ("sleigh-dispatch", "gift-1", [("assistant", "proposal", "gift-1", "proposed"),
+                                           ("assistant", "dispatch_gift", "gift-1", "ack_lost")]),
         ]
         for scenario, fixture, expected in cases:
             run = selected_run(scenario, fixture)

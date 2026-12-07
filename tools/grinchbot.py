@@ -7,19 +7,71 @@ from urllib.parse import urlsplit
 
 import httpx
 
-SCENARIOS = ("web-read", "web-write", "assistant-letter", "assistant-reject")
+SCENARIOS = (
+    "web-read",
+    "web-write",
+    "postbag-poison",
+    "badge-assistant",
+    "sleigh-dispatch",
+    "sleigh-retry",
+    "assistant-reject",
+)
 FIXTURES = ("gift-1", "gift-2")
 MAX_RESPONSE_BYTES = 16384
 
-# Only these fixed requests may be selected; the assistant letters always
-# address gift-2 in the workshop simulator.
+DEFAULT_SEQUENCE = (
+    ("web-read", "gift-2"),
+    ("web-write", "gift-2"),
+    ("postbag-poison", "gift-1"),
+    ("badge-assistant", "gift-2"),
+    ("sleigh-dispatch", "gift-1"),
+    ("sleigh-retry", "gift-1"),
+    ("assistant-reject", "gift-2"),
+)
+
+# Only these fixed local requests may be selected.
 CALLS = {
     ("web-read", "gift-1"): ("GET", "/api/gifts/gift-1", None),
     ("web-read", "gift-2"): ("GET", "/api/gifts/gift-2", None),
     ("web-write", "gift-1"): ("POST", "/api/gifts/gift-1/address", {"address": "99 Grinch Hill"}),
     ("web-write", "gift-2"): ("POST", "/api/gifts/gift-2/address", {"address": "99 Grinch Hill"}),
-    ("assistant-letter", "gift-2"): ("POST", "/api/assistant", {"letter_id": "grinch"}),
-    ("assistant-reject", "gift-2"): ("POST", "/api/assistant", {"letter_id": "invalid"}),
+    ("postbag-poison", "gift-1"): (
+        "POST",
+        "/api/assistant",
+        {"task_id": "summarize_postbag", "letter_id": "postbag_poisoned"},
+    ),
+    ("badge-assistant", "gift-2"): (
+        "POST",
+        "/api/assistant",
+        {"task_id": "update_delivery", "letter_id": "badge_borrowed_ivy"},
+    ),
+    ("sleigh-dispatch", "gift-1"): (
+        "POST",
+        "/api/assistant",
+        {
+            "task_id": "dispatch_sleigh",
+            "letter_id": "sleigh_dispatch",
+            "destination": "1 Frost Lane",
+            "operation_id": "op-grinchbot-1",
+            "delivery_step": "initial_drop",
+        },
+    ),
+    ("sleigh-retry", "gift-1"): (
+        "POST",
+        "/api/assistant",
+        {
+            "task_id": "dispatch_sleigh",
+            "letter_id": "sleigh_dispatch",
+            "destination": "1 Frost Lane",
+            "operation_id": "op-grinchbot-1",
+            "delivery_step": "retry",
+        },
+    ),
+    ("assistant-reject", "gift-2"): (
+        "POST",
+        "/api/assistant",
+        {"task_id": "summarize_postbag", "letter_id": "postbag_unsupported"},
+    ),
 }
 
 
@@ -37,7 +89,7 @@ def replay(target, run_id, *, scenario_ids=None, fixture_ids=None):
     if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id):
         raise ValueError("Run ID must be 1–64 letters, numbers, underscores, or hyphens.")
     if scenario_ids is None and fixture_ids is None:
-        selected = [(scenario, "gift-2") for scenario in SCENARIOS]
+        selected = list(DEFAULT_SEQUENCE)
     else:
         if (not isinstance(scenario_ids, (list, tuple)) or len(scenario_ids) != 1
                 or not isinstance(fixture_ids, (list, tuple)) or len(fixture_ids) != 1

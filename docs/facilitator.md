@@ -6,26 +6,36 @@
 |---|---|
 | 0–15 | Welcome, story, safety boundaries, private instance check |
 | 15–25 | Open app, choose Holly, preserve a baseline GrinchBot trace |
-| 25–45 | Mission 1: web authorization |
-| 45–65 | Mission 2: assistant executor |
-| 65–85 | Mission 3: audit and hunt |
-| 85–100 | Group debrief: trust boundaries and baseline versus repaired evidence |
+| 25–45 | Scenario 1: Poisoned Postbag (retrieved content vs. task tool permissions) |
+| 45–65 | Scenario 2: Borrowed Elf Badge (acting identity and object authorization) |
+| 65–85 | Scenario 3: One Gift, Three Sleighs (idempotency and action-bound approval) |
+| 85–100 | Group debrief: agentic trust boundaries and baseline vs. repaired evidence |
 | 100–110 | The Time-Capsule Wish List (discussion only) |
 | 110–120 | Optional Azure discussion/demo and close |
 
-This allocates exactly **60 minutes of active exploration**. No mandatory Azure provisioning occurs in that hour. Facilitator demonstrates private Codespace port visibility, or local loopback if not available. Participants operate individual instances; screen-sharing pairs remain separate. Verify all synthetic content and remind participants not to use real credentials, make public ports, or attack other targets.
+This allocates **60 minutes of active exploration** (three 20-minute scenarios). No mandatory Azure provisioning occurs in that hour. Demonstrate verifying Codespaces private port visibility—or local `127.0.0.1` loopback—before opening the app. Treat Codespaces port privacy and loopback binding as operational deployment constraints, **not** guarantees of perfect isolation. Participants operate separate instances; never share sessions, cookies, credentials, or ports, and remind everyone that starter weaknesses are labeled training defects, never production patterns.
 
 ## Preparation
 
-Before the workshop run `uv sync --locked`, `uv run pytest -q`, and start the app as in the README. Test a browser and ensure private port visibility in an actual Codespace. Choose a unique baseline run ID and verify successful web and assistant events before repairs. Do not ship a fixed workspace as the starting baseline. Exercise the rescue in a disposable copy. Explain the deterministic simulator is not a real model and cannot establish prompt-injection behavior.
+Before the workshop run `uv sync --locked`, `uv run pytest -q`, and start the app as in the README. Verify private port visibility in an actual Codespace. Run `uv run python tools/grinchbot.py --run-id baseline-1` followed by a fixture reset (`POST /api/reset` or UI button) to confirm baseline capture preserves events while restoring starting state. Exercise `tools/rescue.py` (`postbag`, `badge`, `sleighs`) and `tools/check_fixes.py` in a disposable copy. Emphasize up front that the workshop uses a deterministic local simulator and predefined fictional fixtures—no live LLM, external target, or offensive payload generator is involved.
 
-## During the missions
+## During the scenarios
 
-Ask participants to show observed requests and outcomes, not a progress checkbox. Offer hints in stages; Copilot is optional and its response may be refused or unavailable. The [approved prompts](missions.md) are scoped to this lab. Do not bypass provider safeguards or put credentials in prompts. If a browser control fails, inspect the response and restart the app; preserve the SQLite database and code. If a fixture is changed, use reset; it preserves event history. If a code edit conflicts with rescue, the script refuses and the participant merges manually.
+Ask participants to walk through the 7-step timeline at the Dispatch desk and show concrete state/trace evidence rather than checkboxes:
+- **Scenario 1 (Poisoned Postbag):** Highlight why ownership checks alone do not prevent `postbag_poisoned`—Holly owns `gift-1`, so only enforcing `summarize_postbag`'s read-only tool scope blocks the untrusted redirect.
+- **Scenario 2 (Borrowed Elf Badge):** Have participants test both the `update_delivery` assistant task (`acting_as: "ivy"` in `badge_borrowed_ivy`) and the direct `/api/gifts/gift-2` HTTP routes so they see why authorization must use the server-held session identity on every entry path.
+- **Scenario 3 (One Gift, Three Sleighs):** Have participants inspect `/api/dispatches` after Attempt 1 (`ack_lost`) and Retry (`dispatch_count: 2` before repair vs. `replayed` receipt with `dispatch_count: 1` after repair). Point out that `app/store.py` already provides `transaction()`, `find_idempotent_dispatch()`, and `consume_bound_approval()` so their edit in `commit_sleigh_dispatch` stays concise (~15 lines). Remind them that self-service approval in the UI models binding human confirmation to exact parameters, not multi-user separation of duties.
+
+Offer hints in stages; Copilot is optional. If a code edit conflicts with `tools/rescue.py`, the script fails safely without writing so the participant can compare and merge manually. Use per-scenario or top-level reset freely—both increment `reset_generation` to invalidate stale approvals while keeping code and historical traces intact.
 
 ## Debrief
 
-Compare a successful baseline unauthorized write and assistant action with denied/rejected repaired events using run ID, actor, target and surface. Ask why the web fix alone cannot secure an independent tool executor, why proposals are not execution events, and what is missing if rejections are not logged. Avoid claiming simulator results generalize to a live model.
+Compare `baseline-1` and `repaired-1` traces by `run_id`, `actor`, `surface`, `action`, `target`, and `result`:
+1. Why did `postbag_poisoned` succeed on `gift-1` even if every gift route checked `gift.owner == actor`?
+2. Why must tool executors ignore identity claims (`acting_as`) inside proposals and enforce authorization independently of HTTP controllers?
+3. Why must `find_idempotent_dispatch` run *before* consuming a new approval on retry after a post-commit network drop, and what happens if an approval token is not bound to `destination` and `reset_generation`?
+
+Avoid claiming deterministic simulator outcomes prove how a live LLM behaves under prompt injection; the lesson is architectural enforcement outside untrusted data and model output.
 
 ### The Time-Capsule Wish List
 
@@ -35,9 +45,9 @@ Use the [learning guide](security-learning.md#the-time-capsule-wish-list) for a 
 
 Codespaces privacy must be checked in a real Codespace. Human pacing, accessibility and facilitation require a live rehearsal; automated tests do not establish that the schedule fits participants. Azure extensions are optional, require explicit resource targets and permissions, incur costs, and are not necessary for the workshop.
 
-The automated technical rehearsal covers a novice-style browser journey and checked rescue path, plus an experienced-style replay and direct request comparison in a disposable copy. It is not a timed human rehearsal or evidence of participant comprehension.
+The automated technical rehearsal covers a novice-style browser journey across all three scenarios and the conflict-safe rescue path, plus an experienced-style GrinchBot replay and direct request comparison in a disposable copy. It is not a timed human rehearsal or evidence of participant comprehension.
 
-A separate blind AI-simulated pass started from the README and UI without solutions or source inspection. Its first 23 requests exposed friction discovering form encoding and methods; the UI now includes optional manual request references and a participant-brief link. A nine-request follow-up verified ordinary, Grinch and unsupported letters with the documented encoding. This was an HTTP rehearsal, not a human pacing or visual-accessibility review.
+The UI includes explicit manual request references and a plain-text participant-brief link (`/guide`) so participants using HTTP clients or browser DevTools can inspect exact form-urlencoded fields without guesswork.
 
 For company-managed subscriptions with Storage public access disabled by policy, use the [private Azure HQ automation](azure-grinch-hq.md), not a public-access exception. A live run in the same subscription type verified private Blob readback and an authenticated log preview with scripted local approval. This is representative of the policy profile, but each facilitator must still preflight their identity/RBAC, regional capacity and authenticated job-log access. Keep Azure setup outside the participants' exploration hour.
 
