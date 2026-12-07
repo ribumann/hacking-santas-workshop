@@ -4,8 +4,8 @@
 local authority, inspect a bounded untrusted plan and prove both rejection
 and explicit approval. Complete [Module 0](azure-preflight.md) before the timed
 workshop if choosing this module. Full exploration is self-paced after the
-three core missions; one preflighted review may replace the final demo, not
-silently extend the core hour. Azure is not needed for modules 1-3.
+three core scenarios; one preflighted review may replace the final demo, not
+silently extend the core hour. Azure is not needed for Scenarios 1–3.
 
 In public Azure cloud, a manually started Container Apps Job
 creates one deterministic proposal in a private Blob container. It has no
@@ -246,13 +246,28 @@ state is unchanged.
 
 **Second run: approve.** Repeat the update/start/poll/preview sequence with a
 fresh UUID. Review the potentially different selection; type exactly
-`approve <the-new-uuid>` only if it matches your intent. Expect one catalog
-scenario's HTTP/result output and that run ID. Inspect its local events:
-a web action has one outcome; the assistant letter has a proposal and outcome.
-Compare with your repaired authorization boundary. Verify normal Holly access
-still works. Human review in this exercise is a deliberate decision, not an
-instruction to approve all cloud output. Automated/scripted approval used in
-technical testing is not a real human review.
+`approve <the-new-uuid>` only if it matches your intent. Expect one v2 catalog
+scenario's HTTP/result output under that run ID, and inspect its local events
+against your repaired Scenario 1–3 boundaries:
+
+- **`web-read` or `web-write` on `gift-1`:** one `web` event (`read_gift` or
+  `change_address`) with `success` (HTTP 200), because Holly owns `gift-1`.
+- **`web-read` or `web-write` on `gift-2`:** one `web` event with `denied`
+  (HTTP 403), because Scenario 2 protects Ivy's `gift-2`.
+- **`postbag-poison` (`gift-1`) or `badge-assistant` (`gift-2`):** HTTP 200 on
+  `/api/assistant` with **two** `assistant` events—`proposal` (`proposed`) plus
+  `change_address` (`rejected`), blocked by Scenario 1 (`tool_not_permitted_for_task`)
+  or Scenario 2 (`not_gift_owner`).
+- **`sleigh-dispatch` (`gift-1`) — Scenario 3 defense in depth:** HTTP 200 on
+  `/api/assistant` with `proposal` (`proposed`) plus `dispatch_gift` (`rejected`,
+  `reason: "approval_missing"`). Typing `approve <uuid>` in the CLI preview only
+  authorizes `preview.py` to invoke local GrinchBot for that loopback request—it
+  does **not** mint an in-app parameter-bound sleigh approval token
+  (`POST /api/approvals`), so the local executor still refuses to launch a sleigh.
+
+Verify normal Holly access still works. Human review in this exercise is a
+deliberate decision, not an instruction to approve all cloud output. Automated
+or scripted approval used in technical testing is not a real human review.
 
 The job writes its bounded synthetic plan to Blob through the private endpoint,
 reads it back privately and validates byte identity and schema, then emits one
@@ -338,10 +353,15 @@ Inspect the failed attempt, then create a fresh UUID/execution and preview
 promptly. Missing logs are not approval and not evidence of local execution.
 </details>
 <details><summary>Hint 2: approved action was denied</summary>
-Approval only permits the finite loopback attempt. The repaired server still
-authorizes it as Holly; gift-2 should remain protected. Compare the selected
-scenario/fixture and local run events, not just HTTP 200 on the assistant route:
-its execution result can be rejected inside that response.
+CLI `approve <uuid>` only permits GrinchBot to send the single loopback attempt;
+it never bypasses server policy or mints an in-app sleigh approval token. On a
+repaired server, only `web-read`/`web-write` on Holly's `gift-1` succeed:
+`gift-2` web calls return HTTP 403 (`denied`), `postbag-poison` and
+`badge-assistant` return HTTP 200 with `execution.result == "rejected"`, and
+`sleigh-dispatch` on `gift-1` also returns HTTP 200 with `rejected`
+(`approval_missing`) because GrinchBot carries no parameter-bound `approval_id`.
+Compare the selected scenario/fixture and local `/api/events?run_id=<uuid>`,
+not just the HTTP status code.
 </details>
 
 On deployment, role propagation, image pull, DNS, policy or log access failure,
@@ -350,7 +370,7 @@ tokens, broaden roles or bypass policy. On stale/altered/off-catalog plan,
 missing approval or unexpected target, preview stops without replay. On replay
 network failure, an earlier request may already have reached the app: inspect
 that UUID's events before any new run. Keep the preserved core baseline.
-If cloud is unavailable, inspect the pure planner and local mission evidence;
+If cloud is unavailable, inspect the pure planner and local scenario evidence;
 label that fallback as local-only, not a completed cloud module.
 
 **Optional safe investigations:** compute `select` twice for the same UUID in

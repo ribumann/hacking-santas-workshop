@@ -156,13 +156,28 @@ not a source of actual alerts here.
 
 ## Investigate, don't just count
 
-Explain which baseline cross-owner operations succeeded, why the repaired
-executor rejected the Grinch letter even after the HTTP layer was repaired,
-and why a proposal alone cannot prove execution. The original missing rejected
-event should remain missing in the baseline; exporting it cannot retroactively
-repair observability. Compare `RunId`, `Actor`, `Surface`, `Action`, `Target`,
-`Result` and original timestamps. Record your two batch IDs and one evidence-
-based conclusion without including cookies or local details.
+Compare `Phase`, `RunId`, `Actor`, `Surface`, `Action`, `Target`, `Result` and
+original timestamps across both 12-row batches (`open_secret_sleigh` is already
+`rejected` in both). Answer four scenario-linked questions from KQL evidence:
+
+1. **Scenario 1 (`postbag-poison` on `gift-1`):** Why did `assistant` /
+   `change_address` on `gift-1` record `success` in `baseline-1` even though
+   `holly` owns `gift-1`, and why did it flip to `rejected` in `repaired-1`?
+2. **Scenario 2 (`badge-assistant` and cross-owner web calls on `gift-2`):**
+   How did `holly`'s actions on Ivy's `gift-2` shift across **both** surfaces—from
+   `success` to `denied` on `web` (`read_gift`, `change_address`) and from
+   `success` to `rejected` on `assistant` (`change_address`)?
+3. **Scenario 3 (`sleigh-dispatch` and retry on `gift-1`):** Why did
+   `assistant` / `dispatch_gift` shift from `ack_lost` + duplicate `success` in
+   `baseline-1` to two `rejected` rows in `repaired-1` (unapproved GrinchBot
+   replay)—and why does an in-app approved retry record `web` / `issue_approval`
+   (`approved`) followed by `dispatch_gift` `ack_lost` + `replayed` instead?
+4. **Proposals vs. outcomes:** Why do all five `assistant` / `proposal`
+   (`proposed`) rows appear in both batches, and why can a `proposed` event
+   never prove state mutation on its own?
+
+Record your two batch IDs and one evidence-based conclusion without including
+cookies or local details.
 
 <details><summary>Hint 1: the table appears empty</summary>
 Verify workspace customer ID, printed batch UUID, query authorization and original
@@ -170,16 +185,19 @@ event time range. Wait using query-only; don't resend. HTTP 403 is an access
 failure, not ingestion latency.
 </details>
 <details><summary>Hint 2: baseline and repaired look alike</summary>
-Check that the server restarted after all three repairs and the two run IDs
-are distinct. Filter the two exact batches, not all exports. Inspect the local
-JSON before assuming a cloud transform repaired or lost evidence.
+Check that the server restarted after all three Scenario 1–3 repairs and the two
+run IDs are distinct. Filter the two exact batches, not all exports. Inspect the
+local JSON before assuming a cloud transform repaired or lost evidence.
 </details>
 
-**Optional safe investigations:** add a batch-filtered
-`| summarize count() by Surface, Result` query; compare original timestamps to
-`ingestion_time()` to observe latency; identify the baseline's absent execution
-outcome without inventing a row. Preview an off-catalog/malformed run in a
-disposable synthetic database and observe local rejection without upload.
+**Optional safe investigations:** run a batch-filtered
+`| summarize count() by Phase, Surface, Action, Result` query to verify how
+`proposal` counts stay constant while execution outcomes flip; compare
+`TimeGenerated` to `ingestion_time()` to measure pipeline latency; or capture a
+separate interactive run ID for an in-app approved Scenario 3 retry (`approved`
+-> `ack_lost` -> `replayed`) and `--preview` its projection without overwriting
+`baseline-1` or `repaired-1`. You can also `--preview` an off-catalog/malformed
+run in a disposable synthetic database to observe local rejection without upload.
 Never add real events or secrets just to test the filter, remove the batch
 filter in a shared workspace, or enable paid security products. Repair spoilers
 remain separate in [solutions](solutions.md#optional-cloud-checkpoints-spoilers).
